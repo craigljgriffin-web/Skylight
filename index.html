@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Family wall calendar</title>
-<meta name="claude:search" content="A family wall calendar for a tablet: a big day, week or month view of colour-coded events for each person, plus a chore chart, a weekly meal planner and shared lists such as groceries. Tap to add events, tick off chores and plan dinners. Clean white layout with a large clock, pastel person colours and a coral marker on today. Also called a family organiser, kitchen calendar, family hub or digital planner display.">
+<meta name="claude:search" content="A family wall calendar for a tablet: a big day, week or month view of colour-coded events for each person, plus a chore chart, a weekly meal planner and shared lists such as groceries. It can also show events from chosen Google calendars. Tap to add events, tick off chores and plan dinners. Clean white layout with a large clock, pastel person colours and a coral marker on today. Also called a family organiser, kitchen calendar, family hub or digital planner display.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Family">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,6 +37,15 @@ header{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding-top:
 .btn{border:0;background:var(--panel);border-radius:999px;min-height:44px;padding:0 18px;font-weight:600}
 .btn.pri{background:var(--ink);color:var(--bg)}
 .btn.warn{color:#d0361c}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.gstat{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;color:var(--sub);font-size:15px}
+.gstat .btn{min-height:40px;padding:0 14px;font-size:15px}
+.gsec{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:14px;padding:12px 14px}
+.gsec>div{flex:1}
+.gc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px);gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.gc .chk span{overflow-wrap:anywhere}
+#gList{display:flex;flex-direction:column;gap:4px}
+.sheet p{margin:0}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .view{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -186,6 +195,7 @@ textarea{resize:vertical}
    </div>
   </div>
   <p class="hint" id="calHint" hidden></p>
+  <div class="gstat" id="gStat" hidden></div>
   <div class="body" id="calBody"></div>
  </section>
 
@@ -250,9 +260,11 @@ const SLOTS=[['b','Breakfast'],['l','Lunch'],['d','Dinner']];
 const REP=[['none','Does not repeat'],['daily','Every day'],['weekly','Every week'],['monthly','Every month'],['yearly','Every year']];
 
 /* ---------- saved data ---------- */
-const COLS=['family','events','chores','meals','lists','items'];
+const COLS=['family','events','chores','meals','lists','items','settings'];
 const S={};COLS.forEach(c=>{S[c]={}});
 let db=null,mode='wait',dlg=null,restore=null;
+let mcp=null,gEv={},gErr={},gAt={},gById={},wOff=[],wKey='',wGen=0,gPick=[];
+const GS='Google Calendar';
 const ui={tab:'cal',view:'week',cur:today(),filter:[],cday:today(),mwk:today(),list:''};
 let mon=false;try{mon=localStorage.getItem('fwc-mon')==='1'}catch(e){}
 const wkStart=d=>addD(d,-((d.getDay()-(mon?1:0)+7)%7));
@@ -293,6 +305,7 @@ async function connect(){
  const c=window.claude;
  if(!c||typeof c.use!=='function'){mode='local';loadLocal();setSync('local');draw();reopen();return}
  setSync('wait');
+ c.use('mcp').then(m=>{if(m){mcp=m;draw()}},()=>{});
  let d=null;try{d=await c.use('db')}catch(e){}
  if(!d){mode='local';loadLocal();setSync('local');draw();reopen();return}
  db=d;mode='cloud';
@@ -320,21 +333,22 @@ function occurs(e,s){
 }
 const seen=e=>!ui.filter.length||!(e.who&&e.who.length)||e.who.some(w=>ui.filter.indexOf(w)>=0);
 function eventsOn(s){
- return rows('events').filter(e=>occurs(e,s)&&seen(e)).sort((x,y)=>{const a=x.start||'',b=y.start||'';return a<b?-1:a>b?1:String(x.title).localeCompare(String(y.title))});
+ const g=[];Object.keys(gEv).forEach(k=>gEv[k].forEach(e=>{if(s>=e.date&&s<=e.last&&seen(e))g.push(e)}));
+ return rows('events').filter(e=>occurs(e,s)&&seen(e)).concat(g).sort((x,y)=>{const a=x.start||'',b=y.start||'';return a<b?-1:a>b?1:String(x.title).localeCompare(String(y.title))});
 }
 const members=e=>(e.who||[]).map(w=>S.family[w]).filter(Boolean);
 const evColor=e=>{const m=members(e)[0];return m?col(m.color):GREY};
 function chip(e,k,big){
  const ms=members(e);
  const when=e.start?fmtT(e.start)+(e.end?' – '+fmtT(e.end):''):'All day';
- const extra=(big&&ms.length?' · '+ms.map(m=>esc(m.name)).join(', '):'')+(e.rep&&e.rep!=='none'?' · repeats':'');
+ const extra=(big&&ms.length?' · '+ms.map(m=>esc(m.name)).join(', '):'')+(e.rep&&e.rep!=='none'?' · repeats':'')+(big&&e.loc?' · '+esc(e.loc):'');
  const tags=!big&&ms.length>1?'<span class="who">'+ms.map(m=>`<i style="--c:${col(m.color)}">${esc(ini(m.name))}</i>`).join('')+'</span>':'';
- return `<button class="ev" style="--c:${evColor(e)}" data-ev="${esc(e.id)}" data-d="${k}"><span class="t">${esc(e.title||'Untitled')}</span><small>${when}${extra}</small>${tags}${big&&e.notes?`<span class="note">${esc(e.notes)}</span>`:''}</button>`;
+ return `<button class="ev" style="--c:${evColor(e)}" ${e.g?'data-gev':'data-ev'}="${esc(e.id)}" data-d="${k}"><span class="t">${esc(e.title||'Untitled')}</span><small>${when}${extra}</small>${tags}${big&&e.notes?`<span class="note">${esc(String(e.notes).slice(0,300))}</span>`:''}</button>`;
 }
 function mchip(e,k){
  let t='';
  if(e.start){t=fmtT(e.start);if(/[ap]\.?m/i.test(t))t=t.replace(':00','').replace(/\s/g,'').toLowerCase();t+=' '}
- return `<button class="ev" style="--c:${evColor(e)}" data-ev="${esc(e.id)}" data-d="${k}"><span class="t">${esc(t+(e.title||'Untitled'))}</span></button>`;
+ return `<button class="ev" style="--c:${evColor(e)}" ${e.g?'data-gev':'data-ev'}="${esc(e.id)}" data-d="${k}"><span class="t">${esc(t+(e.title||'Untitled'))}</span></button>`;
 }
 function renderCal(){
  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===ui.view));
@@ -366,6 +380,7 @@ function renderCal(){
  const h=$('#calHint');
  h.textContent=!fam().length?'Start by tapping “Add family” at the top, so each person gets a colour.':(!count&&ui.view!=='day'?'Nothing planned here yet. Tap the + button to add an event.':'');
  h.hidden=!h.textContent;
+ renderGStat();
 }
 function navCal(n){
  const c=pd(ui.cur);
@@ -433,6 +448,138 @@ function renderLists(){
 }
 function newList(name){const id=uid();if(put('lists',id,{name,at:Date.now()})){ui.list=id;draw()}}
 
+/* ---------- Google Calendar (read-only, through the viewer's claude.ai connector) ---------- */
+const DENY=['needs_reauth','server_not_connected','selection_required','server_not_found','not_in_manifest','blocked_by_policy','approval_required','held_export','not_granted','capability_disabled','capability_removed','tool_error','response_too_large','bad_request'];
+function savedCals(){const g=S.settings.google;return g&&Array.isArray(g.cals)?g.cals.filter(c=>c&&typeof c.id==='string'&&c.id):[]}
+function gWindow(){const c=pd(ui.cur),s=addD(wkStart(new Date(c.getFullYear(),c.getMonth(),1)),-7);return [ds(s),ds(addD(s,56))]}
+const gInput=(c,s,e)=>({calendarId:c.id,startTime:s+'T00:00:00',endTime:e+'T00:00:00',pageSize:250,orderBy:'startTime'});
+function pay(r){
+ let p=r&&r.payload;if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){p=null}}
+ if(p&&typeof p==='object'&&!Array.isArray(p))return p;
+ const o={events:[],calendars:[]};
+ ((r&&r.content)||[]).forEach(b=>{if(b&&b.type==='text'){try{const j=JSON.parse(b.text);if(Array.isArray(j.events))o.events=o.events.concat(j.events);if(Array.isArray(j.calendars))o.calendars=o.calendars.concat(j.calendars);if(j.nextPageToken)o.nextPageToken=j.nextPageToken}catch(e){}}});
+ return o;
+}
+function plain(h){
+ if(!h)return '';
+ const s=String(h).replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|li)>/gi,'\n');
+ let t;try{t=new DOMParser().parseFromString(s,'text/html').body.textContent||''}catch(e){t=s.replace(/<[^>]*>/g,'')}
+ return t.replace(/\n{3,}/g,'\n\n').trim().slice(0,2000);
+}
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+function parseG(list,c){
+ const out=[];
+ (Array.isArray(list)?list:[]).forEach(g=>{
+  if(!g||g.status==='cancelled'||!g.start)return;
+  let date,last,start='',end='';
+  if(g.start.date&&isDate(g.start.date)){date=g.start.date;last=g.end&&isDate(g.end.date)?ds(addD(pd(g.end.date),-1)):date;if(last<date)last=date}
+  else if(g.start.dateTime){const a=new Date(g.start.dateTime);if(isNaN(a))return;date=last=ds(a);start=hm(a);const b=g.end&&g.end.dateTime?new Date(g.end.dateTime):null;if(b&&!isNaN(b)&&ds(b)===date)end=hm(b)}
+  else return;
+  out.push({g:1,id:c.id+'~'+String(g.id||out.length),title:String(g.summary||'(No title)'),date,last,start,end,who:c.who?[c.who]:[],rep:'none',notes:plain(g.description),loc:String(g.location||''),link:/^https:\/\//.test(g.htmlLink||'')?g.htmlLink:'',cal:String(c.name||c.id)});
+ });
+ return out;
+}
+function regG(){gById={};Object.keys(gEv).forEach(k=>gEv[k].forEach(e=>{gById[e.id]=e}))}
+async function morePages(c,input,tok,gen){
+ let list=[];
+ for(let n=0;tok&&n<4&&gen===wGen;n++){
+  try{const q=pay(await mcp.callTool(GS,'list_events',Object.assign({},input,{pageToken:tok})));list=list.concat(q.events||[]);tok=q.nextPageToken}catch(e){break}
+ }
+ if(gen===wGen&&gEv[c.id]&&list.length){gEv[c.id]=gEv[c.id].concat(parseG(list,c));regG();draw()}
+}
+function watchCal(c,s,e,gen){
+ const input=gInput(c,s,e);
+ try{
+  return mcp.watchTool(GS,'list_events',input,ev=>{
+   if(gen!==wGen)return;
+   if(ev.type==='data'){
+    const p=pay(ev.result);gErr[c.id]=null;gAt[c.id]=ev.result&&ev.result.cache?ev.result.cache.storedAt:Date.now();
+    gEv[c.id]=parseG(p.events,c);regG();draw();
+    if(p.nextPageToken)morePages(c,input,p.nextPageToken,gen);
+   }else{
+    const er=ev.error||{};gErr[c.id]=er;
+    if(DENY.indexOf(er.code)>=0){delete gEv[c.id];regG()}
+    draw();
+   }
+  },{cache:{staleTime:60000,gcTime:900000},refetchInterval:300000});
+ }catch(err){gErr[c.id]={code:'bad_request'};return ()=>{}}
+}
+function syncWatches(){
+ if(!mcp)return;
+ const cals=savedCals(),w=gWindow();
+ const key=w.join('|')+'|'+cals.map(c=>c.id+'>'+(c.who||'')).join(',');
+ if(key===wKey)return;
+ wKey=key;wOff.forEach(f=>f());wOff=[];wGen++;
+ const ids=cals.map(c=>c.id);Object.keys(gEv).forEach(k=>{if(ids.indexOf(k)<0)delete gEv[k]});regG();
+ cals.forEach(c=>{wOff.push(watchCal(c,w[0],w[1],wGen))});
+}
+function gMsg(e){
+ const c=e&&e.code,m=e&&e.message?String(e.message).slice(0,140):'';
+ return ({
+  needs_reauth:'Google Calendar needs reconnecting. In claude.ai, go to Settings → Connectors.',
+  server_not_connected:"Google Calendar isn't connected. Check claude.ai Settings → Connectors.",
+  selection_required:'claude.ai will ask which Google Calendar connection to use. Pick one, then tap Refresh.',
+  server_not_found:"That Google Calendar connection no longer exists. Check claude.ai Settings → Connectors.",
+  not_in_manifest:'Google Calendar is switched off for this page.',
+  blocked_by_policy:"Google Calendar isn't available on this page.",
+  approval_required:'Google Calendar needs your OK before this page can show your events.',
+  server_unavailable:"Google Calendar didn't answer. It will try again in a few minutes.",
+  response_too_large:'That calendar has too many events to show at once.',
+  held_export:m||"Google Calendar can't be used on this page here.",
+  tool_error:"Google couldn't read one of the chosen calendars"+(m?': '+m:'.')
+ })[c]||"Couldn't load Google Calendar events right now.";
+}
+function renderGStat(){
+ const el=$('#gStat');
+ if(!mcp){el.hidden=true;return}
+ const cals=savedCals();
+ if(!cals.length){el.innerHTML='<span>Want your Google Calendar events here too?</span><button class="btn" id="gOpen2">Set up Google Calendar</button>';el.hidden=false;return}
+ const er=cals.map(c=>gErr[c.id]).filter(Boolean)[0];
+ if(er){el.innerHTML=`<span>${esc(gMsg(er))}</span>`+(er.code==='approval_required'?'<button class="btn" id="gAllow">Allow</button>':'<button class="btn" id="gRefresh">Refresh</button>');el.hidden=false;return}
+ const at=cals.map(c=>gAt[c.id]).filter(Boolean);
+ el.innerHTML=`<span>${at.length===cals.length?'Google Calendar checked at '+esc(new Date(Math.min.apply(null,at)).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})):'Loading Google Calendar…'}</span><button class="btn" id="gRefresh">Refresh</button>`;
+ el.hidden=false;
+}
+function gRefresh(){gErr={};wKey='';syncWatches();if(mcp&&mcp.invalidate)mcp.invalidate(GS,'list_events').catch(()=>{});draw()}
+function gAllow(){
+ const c=savedCals()[0];if(!c||!mcp)return;const w=gWindow();
+ mcp.callTool(GS,'list_events',gInput(c,w[0],w[1])).then(()=>gRefresh(),e=>{gErr[c.id]=e;draw()});
+}
+function readGList(){gPick.forEach((c,i)=>{const a=document.getElementById('gc-'+i),b=document.getElementById('gw-'+i);if(a)c.on=a.checked;if(b)c.who=b.value})}
+function drawGList(note){
+ readGList();
+ const f=fam();
+ $('#gList').innerHTML=gPick.map((c,i)=>`<div class="gc"><label class="chk"><input type="checkbox" id="gc-${i}"${c.on?' checked':''}><span>${esc(c.name)}</span></label><select id="gw-${i}" aria-label="Whose calendar is ${esc(c.name)}"><option value="">Everyone</option>${f.map(m=>`<option value="${esc(m.id)}"${c.who===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`).join('')+(note?`<p class="hint">${esc(note)}</p>`:'');
+}
+function openGoogle(){
+ gPick=savedCals().map(c=>({id:c.id,name:String(c.name||c.id),who:c.who||'',on:true}));
+ openSheet('gcal',{},`<h2>Google Calendar</h2>
+<p class="hint">Tick the calendars to show on the wall, and pick whose colour each one uses. Events you add with Muse appear if you tick the calendar Muse adds them to. Google events show here read-only.</p>
+<div id="gList"></div>
+<form id="gAdd" class="additem"><input id="gId" maxlength="200" autocomplete="off" placeholder="Or paste a calendar ID" aria-label="Calendar ID"><button class="btn">Add</button></form>
+<div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn pri" id="gSave">Save</button></div>`);
+ if(!mcp){drawGList('Google Calendar works when this page is open on claude.ai while you are signed in.');return}
+ drawGList('Looking up your calendars…');
+ mcp.callTool(GS,'list_calendars',{pageSize:100}).then(r=>{
+  if(!dlg||dlg.kind!=='gcal')return;
+  readGList();
+  (pay(r).calendars||[]).forEach(c=>{if(!c||typeof c.id!=='string')return;const have=gPick.filter(x=>x.id===c.id)[0];if(have)have.name=String(c.summary||c.id);else gPick.push({id:c.id,name:String(c.summary||c.id),who:'',on:false})});
+  drawGList(gPick.length?'':'No calendars found on this Google account.');
+ },e=>{if(dlg&&dlg.kind==='gcal')drawGList(gMsg(e))});
+}
+function gSave(){
+ readGList();
+ const cals=gPick.filter(c=>c.on).map(c=>({id:c.id,name:c.name,who:c.who||''}));
+ if(put('settings','google',{cals,at:Date.now()})){closeSheet();if(ui.tab!=='cal'){ui.tab='cal';draw()}}
+}
+function openG(id){
+ const e=gById[id];if(!e)return;
+ const d=pd(e.date),when=fmt(d,{weekday:'long',month:'long',day:'numeric'})+(e.last!==e.date?' – '+fmt(pd(e.last),{weekday:'long',month:'long',day:'numeric'}):'')+' · '+(e.start?fmtT(e.start)+(e.end?' – '+fmtT(e.end):''):'All day');
+ openSheet('gview',{id},`<h2>${esc(e.title)}</h2><p>${esc(when)}</p>${e.loc?`<p><b>Where:</b> ${esc(e.loc)}</p>`:''}${e.notes?`<p class="note">${esc(e.notes)}</p>`:''}
+<p class="hint">From your Google calendar “${esc(e.cal)}”. To change it, edit it in Google Calendar or with Muse.</p>
+<div class="acts">${e.link?`<a class="btn" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>`:''}<button type="button" class="btn pri" data-close>Close</button></div>`);
+}
+
 /* ---------- page ---------- */
 function renderPeople(){
  ui.filter=ui.filter.filter(id=>S.family[id]);
@@ -441,6 +588,7 @@ function renderPeople(){
  $('#famBtn').textContent=f.length?'Family':'Add family';
 }
 function render(){
+ syncWatches();
  renderPeople();
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===ui.tab));
  ['cal','chores','meals','lists'].forEach(t=>{$('#v-'+t).hidden=t!==ui.tab});
@@ -492,6 +640,7 @@ function openFamily(){
  openSheet('family',{},`<h2>Your family</h2><p class="hint">Add each person. Tap a circle to change that person's colour.</p><div id="mems"></div>
 <form id="addMem" class="additem"><input id="newMem" maxlength="30" autocomplete="off" placeholder="Name, like Sam" aria-label="New person's name"><button class="btn pri">Add</button></form>
 <label class="chk"><input type="checkbox" id="monStart"${mon?' checked':''}> Start weeks on Monday</label>
+<div class="gsec"><div><b>Google Calendar</b><br><span class="hint">${savedCals().length?savedCals().length+' calendar'+(savedCals().length>1?'s':'')+' shown on the wall':'Show events from your Google Calendar here too'}</span></div><button type="button" class="btn" id="gOpen">${savedCals().length?'Change':'Set up'}</button></div>
 <div class="acts"><button type="button" class="btn pri" data-close>Done</button></div>`);
  drawMems();
 }
@@ -499,7 +648,7 @@ function drawMems(){
  const f=fam();
  $('#mems').innerHTML=f.length?f.map(m=>`<div class="mem"><button type="button" class="av" style="--c:${col(m.color)}" data-cyc="${esc(m.id)}" aria-label="Change colour for ${esc(m.name)}">${esc(ini(m.name))}</button><input id="mn-${esc(m.id)}" data-mn="${esc(m.id)}" maxlength="30" value="${esc(m.name)}" aria-label="Name"><button type="button" class="btn warn" data-rm="${esc(m.id)}">Remove</button></div>`).join(''):'<p class="hint">No one yet.</p>';
 }
-const OPEN={event:a=>openEvent(a.id,a.k),chore:a=>openChore(a.id),meal:a=>openMeal(a.id),list:openList,family:openFamily};
+const OPEN={event:a=>openEvent(a.id,a.k),chore:a=>openChore(a.id),meal:a=>openMeal(a.id),list:openList,family:openFamily,gcal:openGoogle,gview:a=>openG(a.id)};
 
 function save(){
  const k=dlg&&dlg.kind,a=dlg&&dlg.arg;
@@ -527,6 +676,7 @@ document.addEventListener('submit',e=>{
  e.preventDefault();const id=e.target.id;
  if(id==='frm')save();
  else if(id==='addItem'){const x=$('#itemText'),t=x.value.trim();if(t&&ui.list&&put('items',uid(),{list:ui.list,text:t,done:false,at:Date.now()}))x.value=''}
+ else if(id==='gAdd'){const x=$('#gId'),v=x.value.trim();if(v){readGList();if(!gPick.some(c=>c.id===v))gPick.push({id:v,name:v,who:'',on:true});x.value='';drawGList()}}
  else if(id==='addMem'){const x=$('#newMem'),n=x.value.trim();if(n&&put('family',uid(),{name:n,color:PAL[fam().length%PAL.length],at:Date.now()})){x.value='';drawMems()}}
 });
 document.addEventListener('change',e=>{
@@ -550,6 +700,10 @@ document.addEventListener('click',e=>{
   case 'mNext':ui.mwk=ds(addD(pd(ui.mwk),7));return draw();
   case 'mToday':ui.mwk=today();return draw();
   case 'famBtn':return openFamily();
+  case 'gOpen':case 'gOpen2':return openGoogle();
+  case 'gSave':return gSave();
+  case 'gAllow':return gAllow();
+  case 'gRefresh':return gRefresh();
   case 'newList':return openList();
   case 'fab':return ui.tab==='chores'?openChore():ui.tab==='lists'?openList():openEvent(null,defDate());
   case 'clearDone':return rows('items').filter(i=>i.list===ui.list&&i.done).forEach(i=>put('items',i.id,null));
@@ -559,6 +713,7 @@ document.addEventListener('click',e=>{
  else if(d.view){ui.view=d.view;draw()}
  else if(d.filter){const i=ui.filter.indexOf(d.filter);if(i>=0)ui.filter.splice(i,1);else ui.filter.push(d.filter);draw()}
  else if(d.ev)openEvent(d.ev,d.d);
+ else if(d.gev)openG(d.gev);
  else if(d.day){ui.cur=d.day;ui.view='day';draw()}
  else if(d.tick)tick(d.tick);
  else if(d.chore)openChore(d.chore);

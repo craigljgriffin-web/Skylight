@@ -8,6 +8,7 @@ A touch-friendly family calendar for an iPad. Everything is in one file, `index.
 - **Lists**: groceries, to-dos, packing and anything else.
 - Tap a person's circle at the top to see only their things.
 - After 5 minutes with nobody touching it, the screen goes back to this week's calendar.
+- **Google Calendar**: shows events from the Google calendars you choose, including anything you add with Muse.
 
 ## Way 1: open it from Claude (easiest, syncs between devices)
 
@@ -17,6 +18,20 @@ A touch-friendly family calendar for an iPad. Everything is in one file, `index.
 4. Tap the orange **+** button to add events, chores or lists.
 
 Anything you add here is saved to your Claude account. It shows up on any device where you open the same link.
+
+## Show your Google Calendar (and anything Muse adds)
+
+This only works in Way 1, because it uses the Google Calendar connector in your Claude account.
+
+1. Open the calendar on claude.ai.
+2. Tap **Set up Google Calendar** (under the month name), or go to **Family** → **Google Calendar** → **Set up**.
+3. If claude.ai asks to let the page use Google Calendar, tap **Allow**.
+4. Tick the calendars you want on the wall. For each one, pick whose colour it uses. Then tap **Save**.
+5. If a calendar isn't in the list, paste its ID into the box and tap **Add**. In Google Calendar, the ID is under **Settings** → (the calendar) → **Integrate calendar** → **Calendar ID**.
+
+Google events show up on the wall read-only. Tap one to see its details or open it in Google Calendar. The page checks Google every 5 minutes, and **Refresh** checks right away.
+
+**If Muse uses a different Google account** from the one connected to Claude, share that calendar with the connected account: in Google Calendar, go to **Settings** → (the calendar) → **Share with specific people**, add the connected account's email address, and choose **See all event details**. Then paste the shared calendar's ID into step 5.
 
 ## Way 2: host it free on GitHub Pages (saves on that iPad only)
 
