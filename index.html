@@ -47,6 +47,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #gList{display:flex;flex-direction:column;gap:4px}
 .sheet p{margin:0}
 .err{color:#d0361c;font-weight:600}
+.btn[data-sure]{background:#d0361c;color:#fff}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.swb{width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--c)}
+.swb[aria-pressed=true]{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--ink)}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .view{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -251,6 +255,8 @@ const today=()=>ds(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const PAL=['#8ab4ff','#ffab91','#7fd8a8','#c9a7ff','#ffd36e','#ff9ec7','#7ed6df','#d5b48a'];
 const GREY='#d9dde3';
+const FAMDEF='#f6c177';
+const SW=PAL.concat(['#f6c177','#ff8f8f','#b5e48c','#c3c8e6',GREY]);
 const col=c=>/^#[0-9a-fA-F]{6}$/.test(c||'')?c:GREY;
 const ini=n=>(String(n||'').trim().split(/\s+/).map(w=>w.charAt(0)).join('').slice(0,2).toUpperCase())||'?';
 const byAt=(a,b)=>(a.at||0)-(b.at||0);
@@ -338,11 +344,17 @@ function eventsOn(s){
  return rows('events').filter(e=>occurs(e,s)&&seen(e)).concat(g).sort((x,y)=>{const a=x.start||'',b=y.start||'';return a<b?-1:a>b?1:String(x.title).localeCompare(String(y.title))});
 }
 const members=e=>(e.who||[]).map(w=>S.family[w]).filter(Boolean);
-const evColor=e=>{const m=members(e)[0];return m?col(m.color):GREY};
+function famColor(){const f=S.settings.family;return f&&/^#[0-9a-fA-F]{6}$/.test(f.color||'')?f.color:FAMDEF}
+const evColor=e=>{const m=members(e)[0];return m?col(m.color):famColor()};
+function whoPicks(who){
+ const f=fam();if(!f.length)return '<span class="hint">Add your family with the Family button to colour-code events.</span>';
+ const any=who.some(w=>S.family[w]);
+ return '<div class="picks"><label class="pick" style="--c:'+famColor()+'"><input type="checkbox" id="w-all"'+(any?'':' checked')+'><span>Whole family</span></label>'+f.map(m=>`<label class="pick" style="--c:${col(m.color)}"><input type="checkbox" id="w-${esc(m.id)}"${who.indexOf(m.id)>=0?' checked':''}><span>${esc(m.name)}</span></label>`).join('')+'</div>';
+}
 function chip(e,k,big){
  const ms=members(e);
  const when=e.start?fmtT(e.start)+(e.end?' – '+fmtT(e.end):''):'All day';
- const extra=(big&&ms.length?' · '+ms.map(m=>esc(m.name)).join(', '):'')+(e.rep&&e.rep!=='none'?' · repeats':'')+(big&&e.loc?' · '+esc(e.loc):'');
+ const extra=(big?' · '+(ms.length?ms.map(m=>esc(m.name)).join(', '):'Whole family'):'')+(e.rep&&e.rep!=='none'?' · repeats':'')+(big&&e.loc?' · '+esc(e.loc):'');
  const tags=!big&&ms.length>1?'<span class="who">'+ms.map(m=>`<i style="--c:${col(m.color)}">${esc(ini(m.name))}</i>`).join('')+'</span>':'';
  return `<button class="ev" style="--c:${evColor(e)}" ${e.g?'data-gev':'data-ev'}="${esc(e.id)}" data-d="${k}"><span class="t">${esc(e.title||'Untitled')}</span><small>${when}${extra}</small>${tags}${big&&e.notes?`<span class="note">${esc(String(e.notes).slice(0,300))}</span>`:''}</button>`;
 }
@@ -408,7 +420,7 @@ function renderChores(){
  const list=all.filter(c=>!c.days||!c.days.length||c.days.indexOf(wd)>=0);
  const owner=c=>c.who&&S.family[c.who]?c.who:'';
  const groups=fam().filter(m=>!ui.filter.length||ui.filter.indexOf(m.id)>=0).map(m=>({m,items:list.filter(c=>owner(c)===m.id)}));
- if(!ui.filter.length&&all.some(c=>!owner(c)))groups.push({m:{id:'',name:'Anyone',color:GREY},items:list.filter(c=>!owner(c))});
+ if(!ui.filter.length&&all.some(c=>!owner(c)))groups.push({m:{id:'',name:'Anyone',color:famColor()},items:list.filter(c=>!owner(c))});
  const ws=wkStart(pd(t)),wk=[];for(let i=0;i<7;i++){const d=ds(addD(ws,i));if(d<=t)wk.push(d)}
  $('#choreBody').innerHTML='<div class="cgrid">'+groups.map(g=>{
   const done=g.items.filter(c=>c.done&&c.done[k]).length;
@@ -476,7 +488,7 @@ function parseG(list,c){
   if(g.start.date&&isDate(g.start.date)){date=g.start.date;last=g.end&&isDate(g.end.date)?ds(addD(pd(g.end.date),-1)):date;if(last<date)last=date}
   else if(g.start.dateTime){const a=new Date(g.start.dateTime);if(isNaN(a))return;date=last=ds(a);start=hm(a);const b=g.end&&g.end.dateTime?new Date(g.end.dateTime):null;if(b&&!isNaN(b)&&ds(b)===date)end=hm(b)}
   else return;
-  out.push({g:1,cid:c.id,eid:String(g.id||''),guests:Array.isArray(g.attendees)&&g.attendees.some(a=>a&&!a.self&&!a.resource),id:c.id+'~'+String(g.id||out.length),gk:docKey(c.id+'~'+String(g.recurringEventId||g.id||out.length)),rec:!!g.recurringEventId,cw:c.who?[c.who]:[],title:String(g.summary||'(No title)'),date,last,start,end,who:c.who?[c.who]:[],rep:'none',notes:plain(g.description),loc:String(g.location||''),link:/^https:\/\//.test(g.htmlLink||'')?g.htmlLink:'',cal:String(c.name||c.id)});
+  out.push({g:1,cid:c.id,eid:String(g.id||''),rid:String(g.recurringEventId||''),guests:Array.isArray(g.attendees)&&g.attendees.some(a=>a&&!a.self&&!a.resource),id:c.id+'~'+String(g.id||out.length),gk:docKey(c.id+'~'+String(g.recurringEventId||g.id||out.length)),rec:!!g.recurringEventId,cw:c.who?[c.who]:[],title:String(g.summary||'(No title)'),date,last,start,end,who:c.who?[c.who]:[],rep:'none',notes:plain(g.description),loc:String(g.location||''),link:/^https:\/\//.test(g.htmlLink||'')?g.htmlLink:'',cal:String(c.name||c.id)});
  });
  return out;
 }
@@ -550,7 +562,7 @@ function readGList(){gPick.forEach((c,i)=>{const a=document.getElementById('gc-'
 function drawGList(note){
  readGList();
  const f=fam();
- $('#gList').innerHTML=gPick.map((c,i)=>`<div class="gc"><label class="chk"><input type="checkbox" id="gc-${i}"${c.on?' checked':''}><span>${esc(c.name)}</span></label><select id="gw-${i}" aria-label="Whose calendar is ${esc(c.name)}"><option value="">Everyone</option>${f.map(m=>`<option value="${esc(m.id)}"${c.who===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`).join('')+(note?`<p class="hint">${esc(note)}</p>`:'');
+ $('#gList').innerHTML=gPick.map((c,i)=>`<div class="gc"><label class="chk"><input type="checkbox" id="gc-${i}"${c.on?' checked':''}><span>${esc(c.name)}</span></label><select id="gw-${i}" aria-label="Whose calendar is ${esc(c.name)}"><option value="">Whole family</option>${f.map(m=>`<option value="${esc(m.id)}"${c.who===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`).join('')+(note?`<p class="hint">${esc(note)}</p>`:'');
 }
 function openGoogle(){
  gPick=savedCals().map(c=>({id:c.id,name:String(c.name||c.id),who:c.who||'',on:true}));
@@ -592,12 +604,13 @@ function openG(id){
 <label class="f">Notes<textarea id="g-notes" rows="3" maxlength="4000">${esc(e.notes)}</textarea></label>
 ${e.guests?'<label class="chk"><input type="checkbox" id="g-mail"> Email the guests about my changes</label>':''}`
   :`<h2>${esc(e.title)}</h2><p>${esc(when)}</p>${e.loc?`<p><b>Where:</b> ${esc(e.loc)}</p>`:''}${e.notes?`<p class="note">${esc(e.notes)}</p>`:''}`;
+ const dels=!ed?'':(e.rid?'<button type="button" class="btn warn sp" data-gdel="one">Delete this day</button><button type="button" class="btn warn" data-gdel="all">Delete every time</button>':'<button type="button" class="btn warn sp" data-gdel="one">Delete</button>');
  const note=ed?`Changes save to your Google calendar “${esc(e.cal)}”.`+(e.rec?' This event repeats, so changes to the title, time or notes apply to this day only. To change every repeat, use Google Calendar.':'')
   :`From your Google calendar “${esc(e.cal)}”, which can only be viewed here, not changed.`;
  openSheet('gview',{id},`<form id="frm">${fields}
-<div class="f"><span>Who is it for?${e.rec?' (every time it repeats)':''}</span>${f.length?'<div class="picks">'+f.map(m=>`<label class="pick" style="--c:${col(m.color)}"><input type="checkbox" id="w-${esc(m.id)}"${who.indexOf(m.id)>=0?' checked':''}><span>${esc(m.name)}</span></label>`).join('')+'</div>':'<span class="hint">Add your family with the Family button first.</span>'}<span class="hint">The event takes that person's colour on the wall.</span></div>
+<div class="f"><span>Who is it for?${e.rec?' (every time it repeats)':''}</span>${whoPicks(who)}<span class="hint">The event takes that person's colour on the wall.</span></div>
 <p class="hint">${note}</p><p class="err" id="g-err" role="alert" hidden></p>
-<div class="acts">${e.link?`<a class="btn sp" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>`:''}<button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="g-save">Save</button></div></form>`);
+<div class="acts">${dels}${e.link?`<a class="btn${dels?'':' sp'}" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google</a>`:''}<button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="g-save">Save</button></div></form>`);
 }
 function gErrShow(m){const x=$('#g-err');if(x){x.textContent=m;x.hidden=false}}
 const addHour=t=>{const p=t.split(':');const h=+p[0]+1;return h>23?'23:59':pad(h)+':'+p[1]};
@@ -620,6 +633,29 @@ function gEdits(e){
  }
  return Object.keys(u).length?u:false;
 }
+function gWriteMsg(er){
+ const c=er&&er.code;
+ return c==='approval_required'?'Changing Google Calendar needs your OK. Try again and choose Allow.'
+  :c==='tool_error'?"Google didn't accept that"+(er.message?': '+String(er.message).slice(0,160):'.')
+  :(c==='server_unavailable'||c==='upstream_error'||c==='cancelled')?"Not sure that went through. Close this, tap Refresh, and check the event before trying again."
+  :gMsg(er);
+}
+function gDelete(all){
+ const e=dlg&&gById[dlg.arg.id];if(!e)return;
+ if(!mcp){gErrShow("Google Calendar isn't available here.");return}
+ const btns=document.querySelectorAll('#sheet [data-gdel]'),mail=$('#g-mail');
+ btns.forEach(x=>{x.disabled=true});
+ mcp.callTool(GS,'delete_event',{calendarId:e.cid,eventId:all?e.rid:e.eid,notificationLevel:mail&&mail.checked?'ALL':'NONE'}).then(()=>{
+  const k=all?'rid':'eid',v=all?e.rid:e.eid;
+  if(gEv[e.cid])gEv[e.cid]=gEv[e.cid].filter(x=>x[k]!==v);regG();
+  if(dlg&&dlg.kind==='gview')closeSheet();
+  toast('Deleted from Google Calendar');draw();
+  if(mcp.invalidate)mcp.invalidate(GS,'list_events').catch(()=>{});
+ },er=>{
+  btns.forEach(x=>{x.disabled=false;delete x.dataset.sure;x.textContent=x.dataset.gdel==='all'?'Delete every time':(e.rid?'Delete this day':'Delete')});
+  gErrShow(gWriteMsg(er));
+ });
+}
 function gUpdate(e,u){
  if(!mcp){gErrShow("Google Calendar isn't available here.");return}
  const b=$('#g-save');if(b){b.disabled=true;b.textContent='Saving…'}
@@ -631,11 +667,7 @@ function gUpdate(e,u){
   if(mcp.invalidate)mcp.invalidate(GS,'list_events').catch(()=>{});
  },er=>{
   if(b){b.disabled=false;b.textContent='Save'}
-  const c=er&&er.code;
-  gErrShow(c==='approval_required'?'Changing Google Calendar needs your OK. Tap Save again and choose Allow.'
-   :c==='tool_error'?"Google didn't accept the change"+(er.message?': '+String(er.message).slice(0,160):'.')
-   :(c==='server_unavailable'||c==='upstream_error'||c==='cancelled')?"Not sure the change saved. Close this, tap Refresh, and check the event before trying again."
-   :gMsg(er));
+  gErrShow(gWriteMsg(er));
  });
 }
 
@@ -670,7 +702,7 @@ function openEvent(id,k){
  const skip=series&&isDate(k)?`<button type="button" class="btn warn sp" data-skip>Remove this day only</button>`:'';
  openSheet('event',{id:id||'',k:k||''},`<form id="frm"><h2>${e?'Edit event':'New event'}</h2>
 <label class="f">What<input id="e-title" maxlength="120" autocomplete="off" placeholder="Soccer practice" value="${esc(v.title)}"></label>
-<div class="f"><span>Who</span>${f.length?'<div class="picks">'+f.map(m=>`<label class="pick" style="--c:${col(m.color)}"><input type="checkbox" id="w-${esc(m.id)}"${(v.who||[]).indexOf(m.id)>=0?' checked':''}><span>${esc(m.name)}</span></label>`).join('')+'</div>':'<span class="hint">Add your family with the Family button to colour-code events.</span>'}</div>
+<div class="f"><span>Who</span>${whoPicks(v.who||[])}</div>
 <div class="grid2"><label class="f">${series?'First date':'Date'}<input type="date" id="e-date" value="${esc(v.date)}"></label><label class="f">Repeats<select id="e-rep">${REP.map(r=>`<option value="${r[0]}"${(v.rep||'none')===r[0]?' selected':''}>${r[1]}</option>`).join('')}</select></label></div>
 <label class="chk"><input type="checkbox" id="e-all"${v.start?'':' checked'}> All day</label>
 <div class="grid2" id="e-times"${v.start?'':' hidden'}><label class="f">Starts<input type="time" id="e-start" value="${esc(v.start||'09:00')}"></label><label class="f">Ends<input type="time" id="e-end" value="${esc(v.end||'')}"></label></div>
@@ -698,6 +730,7 @@ function openList(){openSheet('list',{},`<form id="frm"><h2>New list</h2><label 
 function openFamily(){
  openSheet('family',{},`<h2>Your family</h2><p class="hint">Add each person. Tap a circle to change that person's colour.</p><div id="mems"></div>
 <form id="addMem" class="additem"><input id="newMem" maxlength="30" autocomplete="off" placeholder="Name, like Sam" aria-label="New person's name"><button class="btn pri">Add</button></form>
+<div class="f"><span>Whole family colour</span><div class="sw">${SW.map(c=>`<button type="button" class="swb" style="--c:${c}" data-famcol="${c}" aria-pressed="${c===famColor()}" aria-label="Use colour ${c} for the whole family"></button>`).join('')}</div><span class="hint">Used for events that are for everyone.</span></div>
 <label class="chk"><input type="checkbox" id="monStart"${mon?' checked':''}> Start weeks on Monday</label>
 <div class="gsec"><div><b>Google Calendar</b><br><span class="hint">${savedCals().length?savedCals().length+' calendar'+(savedCals().length>1?'s':'')+' shown on the wall':'Show events from your Google Calendar here too'}</span></div><button type="button" class="btn" id="gOpen">${savedCals().length?'Change':'Set up'}</button></div>
 <div class="acts"><button type="button" class="btn pri" data-close>Done</button></div>`);
@@ -748,6 +781,8 @@ document.addEventListener('change',e=>{
  const x=e.target;
  if(x.id==='e-all')$('#e-times').hidden=x.checked;
  else if(x.id==='g-all')$('#g-times').hidden=x.checked;
+ else if(x.id==='w-all'){if(x.checked)document.querySelectorAll('#sheet input[id^="w-"]').forEach(y=>{if(y!==x)y.checked=false});else if(!document.querySelector('#sheet input[id^="w-"]:checked'))x.checked=true}
+ else if(/^w-/.test(x.id)){const a=$('#w-all');if(a){if(x.checked)a.checked=false;else if(!document.querySelector('#sheet input[id^="w-"]:not(#w-all):checked'))a.checked=true}}
  else if(x.id==='monStart'){mon=x.checked;try{localStorage.setItem('fwc-mon',mon?'1':'0')}catch(err){}draw()}
  else if(x.dataset&&x.dataset.mn){const m=S.family[x.dataset.mn],n=x.value.trim();if(m&&n&&n!==m.name){put('family',x.dataset.mn,Object.assign({},m,{name:n}));const b=x.parentNode.querySelector('.av');if(b)b.textContent=ini(n)}}
 });
@@ -790,6 +825,8 @@ document.addEventListener('click',e=>{
  else if(d.delitem)put('items',d.delitem,null);
  else if(d.close!==undefined)closeSheet();
  else if(d.del){if(!sure(b,'Tap again to delete'))return;if(put(d.del,dlg.arg.id,null))closeSheet()}
+ else if(d.gdel){if(!sure(b,'Tap again to delete'))return;gDelete(d.gdel==='all')}
+ else if(d.famcol){if(SW.indexOf(d.famcol)>=0&&put('settings','family',{color:d.famcol,at:Date.now()}))document.querySelectorAll('[data-famcol]').forEach(y=>y.setAttribute('aria-pressed',y.dataset.famcol===d.famcol))}
  else if(d.skip!==undefined){const ev=S.events[dlg.arg.id];if(ev&&put('events',dlg.arg.id,Object.assign({},ev,{skip:(ev.skip||[]).concat(dlg.arg.k)})))closeSheet()}
  else if(d.cyc){const m=S.family[d.cyc];if(!m)return;const c=PAL[(PAL.indexOf(m.color)+1)%PAL.length];if(put('family',d.cyc,Object.assign({},m,{color:c})))b.style.setProperty('--c',c)}
  else if(d.rm){if(!sure(b,'Tap again'))return;put('family',d.rm,null);drawMems()}

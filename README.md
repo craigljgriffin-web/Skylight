@@ -7,6 +7,8 @@ A touch-friendly family calendar for an iPad. Everything is in one file, `index.
 - **Meals**: breakfast, lunch and dinner for each day of the week.
 - **Lists**: groceries, to-dos, packing and anything else.
 - Tap a person's circle at the top to see only their things.
+- **Whole family colour**: events for everyone get their own colour. Pick it under **Family** → **Whole family colour**.
+- **Deleting**: tap an event, then tap **Delete** twice. The button turns red after the first tap.
 - After 5 minutes with nobody touching it, the screen goes back to this week's calendar.
 - **Google Calendar**: shows events from the Google calendars you choose, including anything you add with Muse.
 
@@ -33,7 +35,8 @@ Tap a Google event to change it:
 
 - **Who is it for?** Pick a person, and the event takes their colour on the wall. For a repeating event, this applies every time it repeats. This choice is kept on the wall calendar only.
 - **Title, date, time, place and notes** save straight to Google Calendar. The first time, claude.ai asks to let the page change your calendar: tap **Allow**. For a repeating event, these changes apply to that one day only. To change every repeat, use Google Calendar.
-- Calendars you can only view, such as public holidays, can't be changed.
+- **Delete** removes the event from Google Calendar. For a repeating event, choose **Delete this day** or **Delete every time**. Tap the button twice.
+- Calendars you can only view, such as public holidays, can't be changed or deleted.
 
 The page checks Google every 5 minutes, and **Refresh** checks right away.
 
