@@ -534,8 +534,8 @@ function renderGStat(){
  if(!mcp){el.hidden=true;return}
  const cals=savedCals();
  if(!cals.length){el.innerHTML='<span>Want your Google Calendar events here too?</span><button class="btn" id="gOpen2">Set up Google Calendar</button>';el.hidden=false;return}
- const er=cals.map(c=>gErr[c.id]).filter(Boolean)[0];
- if(er){el.innerHTML=`<span>${esc(gMsg(er))}</span>`+(er.code==='approval_required'?'<button class="btn" id="gAllow">Allow</button>':'<button class="btn" id="gRefresh">Refresh</button>');el.hidden=false;return}
+ const bad=cals.filter(c=>gErr[c.id])[0],er=bad&&gErr[bad.id];
+ if(er){el.innerHTML=`<span>${esc(er.code==='tool_error'?'Can\'t read “'+(bad.name||bad.id)+'”. If it belongs to a different Google account, share it with the account connected to Claude, then tap Refresh.':gMsg(er))}</span>`+(er.code==='approval_required'?'<button class="btn" id="gAllow">Allow</button>':'<button class="btn" id="gRefresh">Refresh</button>');el.hidden=false;return}
  const at=cals.map(c=>gAt[c.id]).filter(Boolean);
  el.innerHTML=`<span>${at.length===cals.length?'Google Calendar checked at '+esc(new Date(Math.min.apply(null,at)).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})):'Loading Google Calendar…'}</span><button class="btn" id="gRefresh">Refresh</button>`;
  el.hidden=false;
