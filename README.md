@@ -28,7 +28,7 @@ This only works in Way 1, because it uses the Google Calendar connector in your 
 1. Open the calendar on claude.ai.
 2. Tap **Set up Google Calendar** (under the month name), or go to **Family** → **Google Calendar** → **Set up**.
 3. If claude.ai asks to let the page use Google Calendar, tap **Allow**.
-4. Tick the calendars you want on the wall. For each one, pick whose colour it uses. Then tap **Save**.
+4. Tick the calendars you want on the wall. To give a calendar its own colour, such as public holidays, tap its colour circle and pick one. Or pick a person to use their colour. Then tap **Save**.
 5. If a calendar isn't in the list, paste its ID into the box and tap **Add**. In Google Calendar, the ID is under **Settings** → (the calendar) → **Integrate calendar** → **Calendar ID**.
 
 Tap a Google event to change it:

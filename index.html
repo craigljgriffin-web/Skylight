@@ -42,7 +42,8 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .gstat .btn{min-height:40px;padding:0 14px;font-size:15px}
 .gsec{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:14px;padding:12px 14px}
 .gsec>div{flex:1}
-.gc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px);gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.gc .sw{grid-column:1/-1;padding:2px 0 8px;align-items:center}
+.gc{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,150px);gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .gc .chk span{overflow-wrap:anywhere}
 #gList{display:flex;flex-direction:column;gap:4px}
 .sheet p{margin:0}
@@ -270,6 +271,7 @@ const REP=[['none','Does not repeat'],['daily','Every day'],['weekly','Every wee
 const COLS=['family','events','chores','meals','lists','items','settings','gwho'];
 const S={};COLS.forEach(c=>{S[c]={}});
 let db=null,mode='wait',dlg=null,restore=null;
+let gColRow=-1;
 let mcp=null,gEv={},gErr={},gAt={},gRole={},gById={},wOff=[],wKey='',wGen=0,gPick=[];
 const GS='Google Calendar';
 const ui={tab:'cal',view:'week',cur:today(),filter:[],cday:today(),mwk:today(),list:''};
@@ -340,12 +342,13 @@ function occurs(e,s){
 }
 const seen=e=>!ui.filter.length||!(e.who&&e.who.length)||e.who.some(w=>ui.filter.indexOf(w)>=0);
 function eventsOn(s){
- const g=[];Object.keys(gEv).forEach(k=>gEv[k].forEach(e=>{if(s>=e.date&&s<=e.last){const r=Object.assign({},e,{who:gWho(e)});if(seen(r))g.push(r)}}));
+ const g=[];Object.keys(gEv).forEach(k=>gEv[k].forEach(e=>{if(s>=e.date&&s<=e.last){const r=Object.assign({},e,{who:gWho(e),cc:calColor(e.cid)});if(seen(r))g.push(r)}}));
  return rows('events').filter(e=>occurs(e,s)&&seen(e)).concat(g).sort((x,y)=>{const a=x.start||'',b=y.start||'';return a<b?-1:a>b?1:String(x.title).localeCompare(String(y.title))});
 }
 const members=e=>(e.who||[]).map(w=>S.family[w]).filter(Boolean);
 function famColor(){const f=S.settings.family;return f&&/^#[0-9a-fA-F]{6}$/.test(f.color||'')?f.color:FAMDEF}
-const evColor=e=>{const m=members(e)[0];return m?col(m.color):famColor()};
+const evColor=e=>{const m=members(e)[0];return m?col(m.color):(e.cc||famColor())};
+function calColor(id){const c=savedCals().filter(x=>x.id===id)[0];return c&&/^#[0-9a-fA-F]{6}$/.test(c.color||'')?c.color:''}
 function whoPicks(who){
  const f=fam();if(!f.length)return '<span class="hint">Add your family with the Family button to colour-code events.</span>';
  const any=who.some(w=>S.family[w]);
@@ -562,12 +565,13 @@ function readGList(){gPick.forEach((c,i)=>{const a=document.getElementById('gc-'
 function drawGList(note){
  readGList();
  const f=fam();
- $('#gList').innerHTML=gPick.map((c,i)=>`<div class="gc"><label class="chk"><input type="checkbox" id="gc-${i}"${c.on?' checked':''}><span>${esc(c.name)}</span></label><select id="gw-${i}" aria-label="Whose calendar is ${esc(c.name)}"><option value="">Whole family</option>${f.map(m=>`<option value="${esc(m.id)}"${c.who===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`).join('')+(note?`<p class="hint">${esc(note)}</p>`:'');
+ $('#gList').innerHTML=gPick.map((c,i)=>`<div class="gc"><label class="chk"><input type="checkbox" id="gc-${i}"${c.on?' checked':''}><span>${esc(c.name)}</span></label><button type="button" class="swb" style="--c:${c.color||(c.who&&S.family[c.who]?col(S.family[c.who].color):famColor())}" data-gcol="${i}" aria-expanded="${gColRow===i}" aria-label="Colour for ${esc(c.name)}"></button><select id="gw-${i}" aria-label="Whose calendar is ${esc(c.name)}"><option value="">Whole family</option>${f.map(m=>`<option value="${esc(m.id)}"${c.who===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select>${gColRow===i?`<div class="sw"><button type="button" class="btn" data-gpick="${i}|">Default</button>${SW.map(x=>`<button type="button" class="swb" style="--c:${x}" data-gpick="${i}|${x}" aria-pressed="${c.color===x}" aria-label="Use colour ${x}"></button>`).join('')}</div>`:''}</div>`).join('')+(note?`<p class="hint">${esc(note)}</p>`:'');
 }
 function openGoogle(){
- gPick=savedCals().map(c=>({id:c.id,name:String(c.name||c.id),who:c.who||'',on:true}));
+ gColRow=-1;
+ gPick=savedCals().map(c=>({id:c.id,name:String(c.name||c.id),who:c.who||'',color:/^#[0-9a-fA-F]{6}$/.test(c.color||'')?c.color:'',on:true}));
  openSheet('gcal',{},`<h2>Google Calendar</h2>
-<p class="hint">Tick the calendars to show on the wall, and pick whose colour each one uses. Events you add with Muse appear if you tick the calendar Muse adds them to. Google events show here read-only.</p>
+<p class="hint">Tick the calendars to show on the wall. Tap a colour circle to give a calendar its own colour, or pick a person to use theirs. Events you add with Muse appear if you tick the calendar Muse adds them to.</p>
 <div id="gList"></div>
 <form id="gAdd" class="additem"><input id="gId" maxlength="200" autocomplete="off" placeholder="Or paste a calendar ID" aria-label="Calendar ID"><button class="btn">Add</button></form>
 <div class="acts"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn pri" id="gSave">Save</button></div>`);
@@ -582,7 +586,7 @@ function openGoogle(){
 }
 function gSave(){
  readGList();
- const cals=gPick.filter(c=>c.on).map(c=>({id:c.id,name:c.name,who:c.who||''}));
+ const cals=gPick.filter(c=>c.on).map(c=>({id:c.id,name:c.name,who:c.who||'',color:c.color||''}));
  if(put('settings','google',{cals,at:Date.now()})){closeSheet();if(ui.tab!=='cal'){ui.tab='cal';draw()}}
 }
 function docKey(v){
@@ -825,6 +829,8 @@ document.addEventListener('click',e=>{
  else if(d.delitem)put('items',d.delitem,null);
  else if(d.close!==undefined)closeSheet();
  else if(d.del){if(!sure(b,'Tap again to delete'))return;if(put(d.del,dlg.arg.id,null))closeSheet()}
+ else if(d.gcol!==undefined){readGList();gColRow=gColRow===+d.gcol?-1:+d.gcol;drawGList()}
+ else if(d.gpick!==undefined){const q=d.gpick.split('|'),i=+q[0];if(gPick[i]&&(q[1]===''||SW.indexOf(q[1])>=0)){readGList();gPick[i].color=q[1];gColRow=-1;drawGList()}}
  else if(d.gdel){if(!sure(b,'Tap again to delete'))return;gDelete(d.gdel==='all')}
  else if(d.famcol){if(SW.indexOf(d.famcol)>=0&&put('settings','family',{color:d.famcol,at:Date.now()}))document.querySelectorAll('[data-famcol]').forEach(y=>y.setAttribute('aria-pressed',y.dataset.famcol===d.famcol))}
  else if(d.skip!==undefined){const ev=S.events[dlg.arg.id];if(ev&&put('events',dlg.arg.id,Object.assign({},ev,{skip:(ev.skip||[]).concat(dlg.arg.k)})))closeSheet()}
