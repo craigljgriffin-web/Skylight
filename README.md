@@ -29,7 +29,13 @@ This only works in Way 1, because it uses the Google Calendar connector in your 
 4. Tick the calendars you want on the wall. For each one, pick whose colour it uses. Then tap **Save**.
 5. If a calendar isn't in the list, paste its ID into the box and tap **Add**. In Google Calendar, the ID is under **Settings** → (the calendar) → **Integrate calendar** → **Calendar ID**.
 
-Google events show up on the wall read-only. Tap one to see its details or open it in Google Calendar. The page checks Google every 5 minutes, and **Refresh** checks right away.
+Tap a Google event to change it:
+
+- **Who is it for?** Pick a person, and the event takes their colour on the wall. For a repeating event, this applies every time it repeats. This choice is kept on the wall calendar only.
+- **Title, date, time, place and notes** save straight to Google Calendar. The first time, claude.ai asks to let the page change your calendar: tap **Allow**. For a repeating event, these changes apply to that one day only. To change every repeat, use Google Calendar.
+- Calendars you can only view, such as public holidays, can't be changed.
+
+The page checks Google every 5 minutes, and **Refresh** checks right away.
 
 **If Muse uses a different Google account** from the one connected to Claude, share that calendar with the connected account: in Google Calendar, go to **Settings** → (the calendar) → **Share with specific people**, add the connected account's email address, and choose **See all event details**. Then paste the shared calendar's ID into step 5.
 

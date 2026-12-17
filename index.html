@@ -46,6 +46,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .gc .chk span{overflow-wrap:anywhere}
 #gList{display:flex;flex-direction:column;gap:4px}
 .sheet p{margin:0}
+.err{color:#d0361c;font-weight:600}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .view{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -260,10 +261,10 @@ const SLOTS=[['b','Breakfast'],['l','Lunch'],['d','Dinner']];
 const REP=[['none','Does not repeat'],['daily','Every day'],['weekly','Every week'],['monthly','Every month'],['yearly','Every year']];
 
 /* ---------- saved data ---------- */
-const COLS=['family','events','chores','meals','lists','items','settings'];
+const COLS=['family','events','chores','meals','lists','items','settings','gwho'];
 const S={};COLS.forEach(c=>{S[c]={}});
 let db=null,mode='wait',dlg=null,restore=null;
-let mcp=null,gEv={},gErr={},gAt={},gById={},wOff=[],wKey='',wGen=0,gPick=[];
+let mcp=null,gEv={},gErr={},gAt={},gRole={},gById={},wOff=[],wKey='',wGen=0,gPick=[];
 const GS='Google Calendar';
 const ui={tab:'cal',view:'week',cur:today(),filter:[],cday:today(),mwk:today(),list:''};
 let mon=false;try{mon=localStorage.getItem('fwc-mon')==='1'}catch(e){}
@@ -333,7 +334,7 @@ function occurs(e,s){
 }
 const seen=e=>!ui.filter.length||!(e.who&&e.who.length)||e.who.some(w=>ui.filter.indexOf(w)>=0);
 function eventsOn(s){
- const g=[];Object.keys(gEv).forEach(k=>gEv[k].forEach(e=>{if(s>=e.date&&s<=e.last&&seen(e))g.push(e)}));
+ const g=[];Object.keys(gEv).forEach(k=>gEv[k].forEach(e=>{if(s>=e.date&&s<=e.last){const r=Object.assign({},e,{who:gWho(e)});if(seen(r))g.push(r)}}));
  return rows('events').filter(e=>occurs(e,s)&&seen(e)).concat(g).sort((x,y)=>{const a=x.start||'',b=y.start||'';return a<b?-1:a>b?1:String(x.title).localeCompare(String(y.title))});
 }
 const members=e=>(e.who||[]).map(w=>S.family[w]).filter(Boolean);
@@ -475,7 +476,7 @@ function parseG(list,c){
   if(g.start.date&&isDate(g.start.date)){date=g.start.date;last=g.end&&isDate(g.end.date)?ds(addD(pd(g.end.date),-1)):date;if(last<date)last=date}
   else if(g.start.dateTime){const a=new Date(g.start.dateTime);if(isNaN(a))return;date=last=ds(a);start=hm(a);const b=g.end&&g.end.dateTime?new Date(g.end.dateTime):null;if(b&&!isNaN(b)&&ds(b)===date)end=hm(b)}
   else return;
-  out.push({g:1,id:c.id+'~'+String(g.id||out.length),title:String(g.summary||'(No title)'),date,last,start,end,who:c.who?[c.who]:[],rep:'none',notes:plain(g.description),loc:String(g.location||''),link:/^https:\/\//.test(g.htmlLink||'')?g.htmlLink:'',cal:String(c.name||c.id)});
+  out.push({g:1,cid:c.id,eid:String(g.id||''),guests:Array.isArray(g.attendees)&&g.attendees.some(a=>a&&!a.self&&!a.resource),id:c.id+'~'+String(g.id||out.length),gk:docKey(c.id+'~'+String(g.recurringEventId||g.id||out.length)),rec:!!g.recurringEventId,cw:c.who?[c.who]:[],title:String(g.summary||'(No title)'),date,last,start,end,who:c.who?[c.who]:[],rep:'none',notes:plain(g.description),loc:String(g.location||''),link:/^https:\/\//.test(g.htmlLink||'')?g.htmlLink:'',cal:String(c.name||c.id)});
  });
  return out;
 }
@@ -493,7 +494,7 @@ function watchCal(c,s,e,gen){
   return mcp.watchTool(GS,'list_events',input,ev=>{
    if(gen!==wGen)return;
    if(ev.type==='data'){
-    const p=pay(ev.result);gErr[c.id]=null;gAt[c.id]=ev.result&&ev.result.cache?ev.result.cache.storedAt:Date.now();
+    const p=pay(ev.result);gErr[c.id]=null;if(p.accessRole)gRole[c.id]=String(p.accessRole);gAt[c.id]=ev.result&&ev.result.cache?ev.result.cache.storedAt:Date.now();
     gEv[c.id]=parseG(p.events,c);regG();draw();
     if(p.nextPageToken)morePages(c,input,p.nextPageToken,gen);
    }else{
@@ -572,12 +573,70 @@ function gSave(){
  const cals=gPick.filter(c=>c.on).map(c=>({id:c.id,name:c.name,who:c.who||''}));
  if(put('settings','google',{cals,at:Date.now()})){closeSheet();if(ui.tab!=='cal'){ui.tab='cal';draw()}}
 }
+function docKey(v){
+ let k=String(v).replace(/[^A-Za-z0-9_\-.~:@+]/g,'_');if(k==='.'||k==='..')k='_';
+ if(k.length>180){let h=0;for(let i=0;i<k.length;i++)h=(h*31+k.charCodeAt(i))|0;k=k.slice(0,160)+'-'+(h>>>0).toString(36)}
+ return k;
+}
+function gWho(e){const o=S.gwho[e.gk];return o&&Array.isArray(o.who)?o.who:(e.cw||[])}
+const gCanEdit=e=>!!e.eid&&['owner','writer'].indexOf(gRole[e.cid])>=0;
 function openG(id){
  const e=gById[id];if(!e)return;
- const d=pd(e.date),when=fmt(d,{weekday:'long',month:'long',day:'numeric'})+(e.last!==e.date?' – '+fmt(pd(e.last),{weekday:'long',month:'long',day:'numeric'}):'')+' · '+(e.start?fmtT(e.start)+(e.end?' – '+fmtT(e.end):''):'All day');
- openSheet('gview',{id},`<h2>${esc(e.title)}</h2><p>${esc(when)}</p>${e.loc?`<p><b>Where:</b> ${esc(e.loc)}</p>`:''}${e.notes?`<p class="note">${esc(e.notes)}</p>`:''}
-<p class="hint">From your Google calendar “${esc(e.cal)}”. To change it, edit it in Google Calendar or with Muse.</p>
-<div class="acts">${e.link?`<a class="btn" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>`:''}<button type="button" class="btn pri" data-close>Close</button></div>`);
+ const who=gWho(e),f=fam(),ed=gCanEdit(e);
+ const when=fmt(pd(e.date),{weekday:'long',month:'long',day:'numeric'})+(e.last!==e.date?' – '+fmt(pd(e.last),{weekday:'long',month:'long',day:'numeric'}):'')+' · '+(e.start?fmtT(e.start)+(e.end?' – '+fmtT(e.end):''):'All day');
+ const fields=ed?`<h2>Edit event</h2>
+<label class="f">What<input id="g-title" maxlength="200" autocomplete="off" value="${esc(e.title)}"></label>
+<div class="grid2"><label class="f">Date<input type="date" id="g-date" value="${esc(e.date)}"></label><label class="chk" style="align-self:end"><input type="checkbox" id="g-all"${e.start?'':' checked'}> All day</label></div>
+<div class="grid2" id="g-times"${e.start?'':' hidden'}><label class="f">Starts<input type="time" id="g-start" value="${esc(e.start||'09:00')}"></label><label class="f">Ends<input type="time" id="g-end" value="${esc(e.end||'')}"></label></div>
+<label class="f">Where<input id="g-loc" maxlength="200" autocomplete="off" value="${esc(e.loc)}"></label>
+<label class="f">Notes<textarea id="g-notes" rows="3" maxlength="4000">${esc(e.notes)}</textarea></label>
+${e.guests?'<label class="chk"><input type="checkbox" id="g-mail"> Email the guests about my changes</label>':''}`
+  :`<h2>${esc(e.title)}</h2><p>${esc(when)}</p>${e.loc?`<p><b>Where:</b> ${esc(e.loc)}</p>`:''}${e.notes?`<p class="note">${esc(e.notes)}</p>`:''}`;
+ const note=ed?`Changes save to your Google calendar “${esc(e.cal)}”.`+(e.rec?' This event repeats, so changes to the title, time or notes apply to this day only. To change every repeat, use Google Calendar.':'')
+  :`From your Google calendar “${esc(e.cal)}”, which can only be viewed here, not changed.`;
+ openSheet('gview',{id},`<form id="frm">${fields}
+<div class="f"><span>Who is it for?${e.rec?' (every time it repeats)':''}</span>${f.length?'<div class="picks">'+f.map(m=>`<label class="pick" style="--c:${col(m.color)}"><input type="checkbox" id="w-${esc(m.id)}"${who.indexOf(m.id)>=0?' checked':''}><span>${esc(m.name)}</span></label>`).join('')+'</div>':'<span class="hint">Add your family with the Family button first.</span>'}<span class="hint">The event takes that person's colour on the wall.</span></div>
+<p class="hint">${note}</p><p class="err" id="g-err" role="alert" hidden></p>
+<div class="acts">${e.link?`<a class="btn sp" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>`:''}<button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="g-save">Save</button></div></form>`);
+}
+function gErrShow(m){const x=$('#g-err');if(x){x.textContent=m;x.hidden=false}}
+const addHour=t=>{const p=t.split(':');const h=+p[0]+1;return h>23?'23:59':pad(h)+':'+p[1]};
+/* what changed in the edit form, as update_event fields; false = nothing, null = form needs fixing */
+function gEdits(e){
+ if(!$('#g-title'))return false;
+ const u={},t=$('#g-title').value.trim();
+ if(!t){gErrShow('Give the event a name.');return null}
+ if(t!==e.title)u.summary=t;
+ const loc=$('#g-loc').value.trim();if(loc!==e.loc.trim())u.location=loc;
+ const n=$('#g-notes').value.trim();if(n!==e.notes.trim())u.description=n;
+ const d=isDate($('#g-date').value)?$('#g-date').value:e.date,all=$('#g-all').checked,st=$('#g-start').value,en=$('#g-end').value;
+ if(all){
+  if(e.start||d!==e.date){const span=Math.max(0,Math.round((pd(e.last)-pd(e.date))/864e5));u.allDay=true;u.startTime=d+'T00:00:00';u.endTime=ds(addD(pd(d),span+1))+'T00:00:00'}
+ }else{
+  if(!st){gErrShow('Pick a start time, or tick All day.');return null}
+  if(en&&en<=st){gErrShow('The end time needs to be after the start time.');return null}
+  if(!e.start){u.allDay=false;u.startTime=d+'T'+st+':00';u.endTime=d+'T'+(en||addHour(st))+':00'}
+  else if(d!==e.date||st!==e.start||en!==e.end){u.startTime=d+'T'+st+':00';if(en)u.endTime=d+'T'+en+':00'}
+ }
+ return Object.keys(u).length?u:false;
+}
+function gUpdate(e,u){
+ if(!mcp){gErrShow("Google Calendar isn't available here.");return}
+ const b=$('#g-save');if(b){b.disabled=true;b.textContent='Saving…'}
+ const mail=$('#g-mail');
+ const input=Object.assign({calendarId:e.cid,eventId:e.eid,notificationLevel:mail&&mail.checked?'ALL':'NONE'},u);
+ mcp.callTool(GS,'update_event',input).then(()=>{
+  if(dlg&&dlg.kind==='gview')closeSheet();
+  toast('Saved to Google Calendar');
+  if(mcp.invalidate)mcp.invalidate(GS,'list_events').catch(()=>{});
+ },er=>{
+  if(b){b.disabled=false;b.textContent='Save'}
+  const c=er&&er.code;
+  gErrShow(c==='approval_required'?'Changing Google Calendar needs your OK. Tap Save again and choose Allow.'
+   :c==='tool_error'?"Google didn't accept the change"+(er.message?': '+String(er.message).slice(0,160):'.')
+   :(c==='server_unavailable'||c==='upstream_error'||c==='cancelled')?"Not sure the change saved. Close this, tap Refresh, and check the event before trying again."
+   :gMsg(er));
+ });
 }
 
 /* ---------- page ---------- */
@@ -665,6 +724,12 @@ function save(){
  }else if(k==='meal'){
   const t=$('#m-text').value.trim(),p=a.id.split('_');
   if(put('meals',a.id,t?{date:p[0],slot:p[1],text:t}:null))closeSheet();
+ }else if(k==='gview'){
+  const e=gById[a.id];if(!e){closeSheet();return}
+  const up=gEdits(e);if(up===null)return;
+  const who=fam().filter(m=>{const x=document.getElementById('w-'+m.id);return x&&x.checked}).map(m=>m.id);
+  if(who.join()!==gWho(e).join()&&!put('gwho',e.gk,{who,at:Date.now()}))return;
+  if(up)gUpdate(e,up);else closeSheet();
  }else if(k==='list'){
   const n=$('#l-name').value.trim();if(!n){$('#l-name').focus();return}
   closeSheet();newList(n);
@@ -682,6 +747,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{
  const x=e.target;
  if(x.id==='e-all')$('#e-times').hidden=x.checked;
+ else if(x.id==='g-all')$('#g-times').hidden=x.checked;
  else if(x.id==='monStart'){mon=x.checked;try{localStorage.setItem('fwc-mon',mon?'1':'0')}catch(err){}draw()}
  else if(x.dataset&&x.dataset.mn){const m=S.family[x.dataset.mn],n=x.value.trim();if(m&&n&&n!==m.name){put('family',x.dataset.mn,Object.assign({},m,{name:n}));const b=x.parentNode.querySelector('.av');if(b)b.textContent=ini(n)}}
 });
@@ -757,6 +823,7 @@ function reopen(){
  OPEN[r.kind](r.arg||{});if(!dlg)return;
  Object.keys(r.vals||{}).forEach(id=>{const x=document.getElementById(id);if(!x)return;if(x.type==='checkbox')x.checked=!!r.vals[id];else x.value=r.vals[id]});
  const all=$('#e-all');if(all)$('#e-times').hidden=all.checked;
+ const ga=$('#g-all');if(ga)$('#g-times').hidden=ga.checked;
 }
 function start(data){
  if(data&&data.ui)Object.keys(ui).forEach(k=>{if(data.ui[k]!==undefined)ui[k]=data.ui[k]});
