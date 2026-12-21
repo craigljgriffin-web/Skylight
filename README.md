@@ -38,7 +38,7 @@ Tap a Google event to change it:
 - **Delete** removes the event from Google Calendar. For a repeating event, choose **Delete this day** or **Delete every time**. Tap the button twice.
 - Calendars you can only view, such as public holidays, can't be changed or deleted.
 
-The page checks Google every 5 minutes, and **Refresh** checks right away.
+The page checks Google every 5 minutes. To pull in changes right away, tap the **Update** button at the top right of the calendar. It says "Updating…" while it works, then "Calendar is up to date".
 
 **If Muse uses a different Google account** from the one connected to Claude, share that calendar with the connected account: in Google Calendar, go to **Settings** → (the calendar) → **Share with specific people**, add the connected account's email address, and choose **See all event details**. Then paste the shared calendar's ID into step 5.
 

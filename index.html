@@ -40,6 +40,11 @@ header{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding-top:
 a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .gstat{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;color:var(--sub);font-size:15px}
 .gstat .btn{min-height:40px;padding:0 14px;font-size:15px}
+.upd{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:var(--bg)}
+.upd svg{width:20px;height:20px;flex:none}
+.upd[aria-busy=true]{opacity:.75}
+.upd[aria-busy=true] svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .gsec{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:14px;padding:12px 14px}
 .gsec>div{flex:1}
 .gc .sw{grid-column:1/-1;padding:2px 0 8px;align-items:center}
@@ -172,7 +177,7 @@ textarea{resize:vertical}
  .rail{flex-direction:row;overflow-x:auto;padding-bottom:4px}
  .bar h1{width:100%;order:-1;margin:0 0 4px}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.upd[aria-busy=true] svg{animation:none}}
 </style>
 </head>
 <body>
@@ -199,6 +204,7 @@ textarea{resize:vertical}
     <button role="tab" data-view="week" aria-selected="true">Week</button>
     <button role="tab" data-view="month" aria-selected="false">Month</button>
    </div>
+   <button class="btn upd" id="gUpdate" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span id="gUpdTxt">Update</span></button>
   </div>
   <p class="hint" id="calHint" hidden></p>
   <div class="gstat" id="gStat" hidden></div>
@@ -272,7 +278,7 @@ const COLS=['family','events','chores','meals','lists','items','settings','gwho'
 const S={};COLS.forEach(c=>{S[c]={}});
 let db=null,mode='wait',dlg=null,restore=null;
 let gColRow=-1;
-let mcp=null,gEv={},gErr={},gAt={},gRole={},gById={},wOff=[],wKey='',wGen=0,gPick=[];
+let mcp=null,gEv={},gErr={},gAt={},gRole={},gById={},wOff=[],wKey='',wGen=0,gPick=[],gUpd=0,gUpdT=0;
 const GS='Google Calendar';
 const ui={tab:'cal',view:'week',cur:today(),filter:[],cday:today(),mwk:today(),list:''};
 let mon=false;try{mon=localStorage.getItem('fwc-mon')==='1'}catch(e){}
@@ -534,7 +540,7 @@ function gMsg(e){
  return ({
   needs_reauth:'Google Calendar needs reconnecting. In claude.ai, go to Settings → Connectors.',
   server_not_connected:"Google Calendar isn't connected. Check claude.ai Settings → Connectors.",
-  selection_required:'claude.ai will ask which Google Calendar connection to use. Pick one, then tap Refresh.',
+  selection_required:'claude.ai will ask which Google Calendar connection to use. Pick one, then tap Update.',
   server_not_found:"That Google Calendar connection no longer exists. Check claude.ai Settings → Connectors.",
   not_in_manifest:'Google Calendar is switched off for this page.',
   blocked_by_policy:"Google Calendar isn't available on this page.",
@@ -546,17 +552,29 @@ function gMsg(e){
  })[c]||"Couldn't load Google Calendar events right now.";
 }
 function renderGStat(){
- const el=$('#gStat');
- if(!mcp){el.hidden=true;return}
+ const el=$('#gStat'),u=$('#gUpdate');
+ if(!mcp){el.hidden=true;u.hidden=true;return}
  const cals=savedCals();
+ u.hidden=!cals.length;
+ if(gUpd&&cals.every(c=>gErr[c.id]||gAt[c.id]>=gUpd-5000))gDone(!cals.some(c=>gErr[c.id]));
+ u.setAttribute('aria-busy',gUpd?'true':'false');$('#gUpdTxt').textContent=gUpd?'Updating…':'Update';
  if(!cals.length){el.innerHTML='<span>Want your Google Calendar events here too?</span><button class="btn" id="gOpen2">Set up Google Calendar</button>';el.hidden=false;return}
  const bad=cals.filter(c=>gErr[c.id])[0],er=bad&&gErr[bad.id];
- if(er){el.innerHTML=`<span>${esc(er.code==='tool_error'?'Can\'t read “'+(bad.name||bad.id)+'”. If it belongs to a different Google account, share it with the account connected to Claude, then tap Refresh.':gMsg(er))}</span>`+(er.code==='approval_required'?'<button class="btn" id="gAllow">Allow</button>':'<button class="btn" id="gRefresh">Refresh</button>');el.hidden=false;return}
+ if(er){el.innerHTML=`<span>${esc(er.code==='tool_error'?'Can\'t read “'+(bad.name||bad.id)+'”. If it belongs to a different Google account, share it with the account connected to Claude, then tap Update.':gMsg(er))}</span>`+(er.code==='approval_required'?'<button class="btn" id="gAllow">Allow</button>':'');el.hidden=false;return}
  const at=cals.map(c=>gAt[c.id]).filter(Boolean);
- el.innerHTML=`<span>${at.length===cals.length?'Google Calendar checked at '+esc(new Date(Math.min.apply(null,at)).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})):'Loading Google Calendar…'}</span><button class="btn" id="gRefresh">Refresh</button>`;
+ el.innerHTML=`<span>${at.length===cals.length?'Google Calendar checked at '+esc(new Date(Math.min.apply(null,at)).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})):'Loading Google Calendar…'}</span>`;
  el.hidden=false;
 }
-function gRefresh(){gErr={};wKey='';syncWatches();if(mcp&&mcp.invalidate)mcp.invalidate(GS,'list_events').catch(()=>{});draw()}
+function gDone(ok){if(!gUpd)return;gUpd=0;clearTimeout(gUpdT);if(ok)toast('Calendar is up to date')}
+function gRefresh(){
+ if(!mcp||gUpd)return;
+ const cals=savedCals();
+ gUpd=Date.now();gErr={};wKey='';syncWatches();
+ clearTimeout(gUpdT);gUpdT=setTimeout(()=>{if(gUpd){gUpd=0;toast("Google didn't answer. Try again in a minute.");draw()}},30000);
+ const w=gWindow(),again=()=>Promise.all(cals.map(c=>mcp.callTool(GS,'list_events',gInput(c,w[0],w[1]),{cache:{staleTime:60000,gcTime:900000,refresh:true}}).catch(e=>{gErr[c.id]=e;draw()})));
+ (mcp.invalidate?mcp.invalidate(GS,'list_events'):Promise.reject()).catch(again);
+ draw();
+}
 function gAllow(){
  const c=savedCals()[0];if(!c||!mcp)return;const w=gWindow();
  mcp.callTool(GS,'list_events',gInput(c,w[0],w[1])).then(()=>gRefresh(),e=>{gErr[c.id]=e;draw()});
@@ -641,7 +659,7 @@ function gWriteMsg(er){
  const c=er&&er.code;
  return c==='approval_required'?'Changing Google Calendar needs your OK. Try again and choose Allow.'
   :c==='tool_error'?"Google didn't accept that"+(er.message?': '+String(er.message).slice(0,160):'.')
-  :(c==='server_unavailable'||c==='upstream_error'||c==='cancelled')?"Not sure that went through. Close this, tap Refresh, and check the event before trying again."
+  :(c==='server_unavailable'||c==='upstream_error'||c==='cancelled')?"Not sure that went through. Close this, tap Update, and check the event before trying again."
   :gMsg(er);
 }
 function gDelete(all){
@@ -808,7 +826,7 @@ document.addEventListener('click',e=>{
   case 'gOpen':case 'gOpen2':return openGoogle();
   case 'gSave':return gSave();
   case 'gAllow':return gAllow();
-  case 'gRefresh':return gRefresh();
+  case 'gRefresh':case 'gUpdate':return gRefresh();
   case 'newList':return openList();
   case 'fab':return ui.tab==='chores'?openChore():ui.tab==='lists'?openList():openEvent(null,defDate());
   case 'clearDone':return rows('items').filter(i=>i.list===ui.list&&i.done).forEach(i=>put('items',i.id,null));
