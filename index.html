@@ -45,6 +45,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .upd[aria-busy=true]{opacity:.75}
 .upd[aria-busy=true] svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.brk{display:none}
 .gsec{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:14px;padding:12px 14px}
 .gsec>div{flex:1}
 .gc .sw{grid-column:1/-1;padding:2px 0 8px;align-items:center}
@@ -165,9 +166,30 @@ textarea{resize:vertical}
 #fab{position:fixed;right:max(24px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));width:68px;height:68px;border-radius:50%;border:0;padding:0;background:var(--hot);color:#fff;box-shadow:0 8px 24px rgba(255,90,60,.4);display:grid;place-items:center;z-index:5}
 #fab svg{width:30px;height:30px}
 #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;z-index:20;max-width:calc(100% - 32px);font-weight:500}
+@media (max-width:760px),(max-height:560px){
+ html,body{height:auto}
+ body{min-height:100%}
+ main,.view,.body,.lists{flex:none}
+ .body,.items{overflow:visible}
+ .week,.mgrid{min-height:0}
+}
 @media (max-width:760px){
- header{gap:10px 16px}
+ .pad{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+ header{gap:10px 12px;padding-bottom:10px}
  .clock{width:100%}
+ #time{font-size:32px}
+ #date{font-size:16px}
+ .tabs{width:100%}
+ .tabs button{flex:1 1 auto;padding:0 10px}
+ .av{width:40px;height:40px;font-size:15px}
+ .bar{gap:8px 6px}
+ .ic{width:40px;height:40px}
+ #v-cal .bar>.btn{padding:0 14px}
+ .seg{flex:1 1 auto}
+ .seg button{flex:1 1 auto;padding:0 8px;font-size:15px}
+ #calTitle{order:-2;width:auto;flex:1 1 auto;margin:0;font-size:24px}
+ .upd{order:-1}
+ .brk{display:block;order:-1;flex:0 0 100%;height:0;margin-top:-8px}
  .week{grid-template-columns:minmax(0,1fr)}
  .day{min-height:0}
  .cell{min-height:64px}
@@ -205,6 +227,7 @@ textarea{resize:vertical}
     <button role="tab" data-view="month" aria-selected="false">Month</button>
    </div>
    <button class="btn upd" id="gUpdate" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span id="gUpdTxt">Update</span></button>
+   <span class="brk" aria-hidden="true"></span>
   </div>
   <p class="hint" id="calHint" hidden></p>
   <div class="gstat" id="gStat" hidden></div>
