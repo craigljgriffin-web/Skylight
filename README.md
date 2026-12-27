@@ -8,7 +8,8 @@ A touch-friendly family calendar for an iPad. Everything is in one file, `index.
 - **Chores**: a column for each person. Tap the circle to tick a chore off. Give a chore a **Time of day** (Morning, Afternoon or Evening) to group it into a routine.
 - **Stars and rewards**: each chore earns stars (1 unless you pick another number) for the person it's for. Unticking takes them back. Tap **Rewards** on the Chores page to add rewards like "Movie night, 20 stars". When someone has enough stars, a **Redeem** button appears. Tap someone's star count to give bonus stars or fix a mistake.
 - **Meals**: breakfast, lunch, dinner and a snack for each day of the week.
-- **Recipes**: tap **Recipes** on the Meals page to save recipes with ingredients and steps. Open a recipe to add its ingredients to the Groceries list or put it on the meal plan.
+- **Recipes**: tap **Recipes** on the Meals page to save recipes with ingredients, steps and notes. Open a recipe to add its ingredients to the Groceries list or put it on the meal plan.
+- **Paste a recipe from ChatGPT**: in ChatGPT, tap the copy button under the recipe. On the calendar, go to **Meals** → **Recipes** → **+**, press and hold the **Paste a recipe** box, and tap **Paste**. The name, ingredients, steps and notes fill in by themselves. Check them, then tap **Save**. This also works for recipes copied from a website or a message.
 - **Lists**: groceries, to-dos, packing and anything else.
 - **Photos**: tap **Add photos** to put family photos on the calendar. They play as a slideshow when nobody has touched the screen for a while (10 minutes unless you change it in Settings). Tap the slideshow to stop it.
 - **Board**: a whiteboard to draw on with a finger. Pick a colour and pen size, or the eraser. Drawings show on every device. **Clear** needs two taps.

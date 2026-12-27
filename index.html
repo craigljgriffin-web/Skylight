@@ -193,6 +193,9 @@ textarea{resize:vertical}
 .rc span{color:var(--sub);font-size:14px}
 .rlist{margin:0;padding-left:24px;display:flex;flex-direction:column;gap:5px}
 .sheet h3{margin:4px 0 0;font-size:17px}
+.rsub{margin:2px 0 -4px!important;font-weight:600;font-size:15px;color:var(--sub)}
+.rnote{font-size:15px;color:var(--sub)}
+.pastebox{background:var(--panel);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:6px}
 /* birthdays */
 .bdays{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
 .bd{flex:none;display:flex;align-items:center;gap:8px;border:0;background:var(--panel);border-radius:999px;padding:5px 16px 5px 5px;font-size:15px;min-height:42px}
@@ -713,15 +716,97 @@ function renderMeals(){
   :'<div class="mgrid"><span></span>'+days.map(d=>`<span class="h${ds(d)===t?' now':''}">${esc(fmt(d,{weekday:'short'}))} ${d.getDate()}</span>`).join('')+SLOTS.map(sl=>`<span class="slot">${sl[1]}</span>`+days.map(d=>cell(d,sl)).join('')).join('')+'</div>';
 }
 
-const lines=t=>String(t||'').split(/\n/).map(x=>x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/,'').trim()).filter(Boolean).slice(0,80);
+/* recipe text: strip list marks and markdown (**bold**, # headings) so pasted recipes read cleanly */
+const MARK=/^\s*(?:[-•*–—+▪●◦]\s+|\[[ xX]?\]\s*|\d{1,2}[.)]\s+|\d\uFE0F?\u20E3\s*|step\s*\d+\s*[:.)\-–]?\s*)/i;
+const BUL=/^\s*(?:[-•*–—+▪●◦]\s+|\[[ xX]?\]\s*)/,NUM=/^\s*(?:\d{1,2}[.)]\s+|\d\uFE0F?\u20E3\s*|step\s*\d+\b)/i;
+const unmd=x=>String(x).replace(/\*\*|__|`/g,'').replace(/^\s*#{1,6}\s+/,'').replace(/^\s*>\s?/,'');
+function strip(x){let s=unmd(x),p;do{p=s;s=s.replace(MARK,'')}while(s!==p);return s.replace(/\*/g,'').replace(/\s+/g,' ').trim()}
+const lines=t=>String(t||'').split(/\n/).map(strip).filter(x=>/[0-9A-Za-z\u00C0-\uFFFF]/.test(x)).slice(0,120);
+const isLabel=s=>/:$/.test(s)&&s.length<=60;
+const realLines=t=>lines(t).filter(x=>!isLabel(x));
+function listHTML(ls,tag){
+ let h='',open=false,n=0;
+ ls.forEach(x=>{if(isLabel(x)){if(open)h+='</'+tag+'>';open=false;h+='<p class="rsub">'+esc(x.slice(0,-1))+'</p>'}else{if(!open){h+='<'+tag+' class="rlist"'+(tag==='ol'&&n?' start="'+(n+1)+'"':'')+'>';open=true}h+='<li>'+esc(x)+'</li>';n++}});
+ return h+(open?'</'+tag+'>':'');
+}
+/* turn a pasted recipe (from ChatGPT, a website or a message) into name, ingredients, steps and notes */
+const META=/^(prep( time)?|preparation time|cook(ing)? time|total( time)?|bak(e|ing) time|active time|chill(ing)? time|rest(ing)? time|serves|servings?|yield|makes|difficulty|calories)\s*[:\-–]\s*\S/i;
+const CHAT=/^(enjoy|let me know|i hope|hope you|bon app[eé]tit|happy (cooking|baking|eating)|would you like|if you('|’)?d like|feel free|want (a|me|to|more)|do you want|shall i|need (a|any|more))/i;
+const PRE=/^(sure|here('|’)?s|here is|absolutely|of course|certainly|great|okay|ok|yes|yum)\b/i;
+function hkey(raw){
+ const c=strip(raw).replace(/^[^A-Za-z]+/,'').trim(),h=c.replace(/[:：.]+$/,'');
+ if(!h||h.length>45)return null;
+ const m=c.match(/^([^:：]+)[:：]\s*(.*)$/),after=m?m[2].trim():'',word=(m?m[1]:h).trim();
+ let k='';
+ if(/^(ingredients?|what you('|’)?ll need|you('|’)?ll need|shopping list)\b/i.test(word))k='i';
+ else if(/^(instructions?|directions?|method|steps?|preparation|how to make|cooking (instructions|steps|directions)|procedure)\b/i.test(word)&&!/^step\s*\d/i.test(word))k='s';
+ else if(/^(notes?|tips?|chef('|’)?s? (tips?|notes?)|serving( suggestions?)?|to serve|variations?|storage|make ahead|nutrition|equipment|substitutions?|optional add-?ins?|why (this|it) works)\b/i.test(word))k='n';
+ return k?{k,word,after}:null;
+}
+function parseRecipe(txt){
+ const pre=[],ing=[],steps=[],notes=[],pend=[];
+ let sec='pre',saw=false,marked=false,prevBlank=true,lastStep=false;
+ String(txt||'').replace(/\r/g,'').split('\n').forEach(raw=>{
+  const s=strip(raw);
+  if(!s||!/[0-9A-Za-z\u00C0-\uFFFF]/.test(s)||/^[-–—_=*\s]+$/.test(raw.trim())){prevBlank=true;lastStep=false;return}
+  const u=unmd(raw),mk=NUM.test(u)?'n':BUL.test(u)?'b':'';
+  if(CHAT.test(s)){prevBlank=false;return}
+  if(mk!=='n'&&META.test(s)){notes.push(s);prevBlank=false;lastStep=false;return}
+  const h=mk?null:hkey(raw);
+  if(h){
+   prevBlank=false;lastStep=false;
+   if(h.k==='n'&&h.after){notes.push(s);return}
+   if(h.k===sec&&(h.after||/\bfor\b/i.test(h.word))){(sec==='i'?ing:steps).push(h.after?h.after:h.word+':');return}
+   if(sec==='s'&&pend.length){if(marked)notes.push.apply(notes,pend);else steps.push.apply(steps,pend);pend.length=0}
+   sec=h.k;saw=true;if(h.after)(sec==='i'?ing:steps).push(h.after);return;
+  }
+  if(sec==='pre')pre.push({s,raw,mk});
+  else if(sec==='i')ing.push(s);
+  else if(sec==='n')notes.push(s);
+  else if(mk){steps.push.apply(steps,pend);pend.length=0;steps.push(s);marked=true;lastStep=true}
+  else if(!prevBlank&&lastStep&&steps.length){const l=steps[steps.length-1];steps[steps.length-1]=l+(/[.!?:;,]$/.test(l)||l.length>40||!/^[A-Z]/.test(s)?' ':': ')+s}
+  else pend.push(s);
+  prevBlank=false;
+ });
+ if(pend.length){if(marked)notes.push.apply(notes,pend);else steps.push.apply(steps,pend)}
+ let rest=pre;
+ if(!saw){rest=[];pre.forEach(p=>{if(p.mk==='b')ing.push(p.s);else if(p.mk==='n')steps.push(p.s);else rest.push(p)})}
+ const head=p=>/^\s*#{1,6}\s/.test(p.raw)||/^\s*(\*\*|__)[^*_]+(\*\*|__)\s*$/.test(p.raw);
+ const ok=p=>!p.mk&&!PRE.test(p.s)&&p.s.length<=80&&(!/[.!?]$/.test(p.s)||p.s.length<=40);
+ let t=rest.filter(p=>head(p)&&ok(p))[0]||rest.filter(ok)[0],title=t?t.s:'';
+ if(!title)rest.some(p=>{const m=PRE.test(p.s)&&p.s.match(/recipe for (?:an? |the |some |my |our )?(.+?)[\s:.!]*$/i);if(m)title=m[1].charAt(0).toUpperCase()+m[1].slice(1);return !!m});
+ rest.forEach(p=>{if(p!==t&&!PRE.test(p.s))notes.push(p.s)});
+ title=title.replace(/^recipe\s*[:\-–]\s*/i,'').replace(/[:：]$/,'').trim();
+ return {title,ingr:ing,steps,notes};
+}
+function guessCat(t){
+ const s=String(t).toLowerCase();
+ if(/pancake|waffle|omelet|oatmeal|porridge|granola|french toast|breakfast|frittata|scrambled|crepe|hash brown|bagel|muffin|overnight oats|benedict|shakshuka|banana bread/.test(s))return 'b';
+ if(/snack|\bdip\b|hummus|popcorn|trail mix|energy (balls|bites)|\bbites\b|guacamole|salsa|cookie|\bbars?\b|smoothie/.test(s))return 's';
+ if(/sandwich|\bwraps?\b|salad|soup|quesadilla|panini|lunch|grilled cheese/.test(s))return 'l';
+ return 'd';
+}
+function fillRecipe(t){
+ const m=$('#rc-msg');if(!m)return;
+ if(!t.trim()){m.textContent=PASTE_HINT;return}
+ const r=parseRecipe(t);
+ if(r.title)$('#rc-title').value=r.title.slice(0,80);
+ $('#rc-ingr').value=r.ingr.join('\n').slice(0,3000);
+ $('#rc-steps').value=r.steps.join('\n').slice(0,8000);
+ $('#rc-notes').value=r.notes.join('\n').slice(0,2000);
+ if(!ui.rcat&&r.title)$('#rc-cat').value=guessCat(r.title);
+ const ni=r.ingr.filter(x=>!isLabel(x)).length,ns=r.steps.filter(x=>!isLabel(x)).length;
+ m.textContent=ni||ns?'Found '+ni+' ingredient'+(ni===1?'':'s')+' and '+ns+' step'+(ns===1?'':'s')+'. Check them below, then tap Save.':"Couldn't find the ingredients or steps. Try copying the whole recipe again.";
+}
+const PASTE_HINT='The name, ingredients and steps fill in below by themselves. Check them, then tap Save.';
 function renderRecipes(){
  $('#mealTitle').textContent='Recipes';
  const cat=SLOTS.some(x=>x[0]===ui.rcat)?ui.rcat:'';
  const all=rows('recipes').sort((a,b)=>String(a.title).localeCompare(String(b.title)));
- if(!all.length){$('#mealBody').innerHTML='<div class="empty"><div><b>No recipes yet</b><br>Tap + to save a family favourite, with its ingredients and steps.</div></div>';return}
+ if(!all.length){$('#mealBody').innerHTML='<div class="empty"><div><b>No recipes yet</b><br>Tap + to save a family favourite. You can paste one straight from ChatGPT.</div></div>';return}
  const rs=all.filter(r=>!cat||r.cat===cat);
  $('#mealBody').innerHTML='<div class="picks rcats">'+[['','All']].concat(SLOTS).map(x=>`<button class="btn${cat===x[0]?' pri':''}" data-rcat="${x[0]}" aria-pressed="${cat===x[0]}">${x[1]}</button>`).join('')+'</div>'+
-  (rs.length?'<div class="rgrid">'+rs.map(r=>{const n=lines(r.ingr).length;return `<button class="rc" data-rview="${esc(r.id)}"><b>${esc(r.title)}</b><span>${esc([slotName(r.cat),n?n+' ingredient'+(n>1?'s':''):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></button>`}).join('')+'</div>':'<p class="hint">No '+esc(slotName(cat).toLowerCase())+' recipes yet.</p>');
+  (rs.length?'<div class="rgrid">'+rs.map(r=>{const n=realLines(r.ingr).length;return `<button class="rc" data-rview="${esc(r.id)}"><b>${esc(r.title)}</b><span>${esc([slotName(r.cat),n?n+' ingredient'+(n>1?'s':''):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></button>`}).join('')+'</div>':'<p class="hint">No '+esc(slotName(cat).toLowerCase())+' recipes yet.</p>');
 }
 function toGrocery(id){
  const r=S.recipes[id];if(!r)return;
@@ -730,7 +815,7 @@ function toGrocery(id){
  if(!lid){lid=uid();if(!put('lists',lid,{name:'Groceries',at:Date.now()}))return}
  const have=rows('items').filter(i=>i.list===lid&&!i.done).map(i=>String(i.text).trim().toLowerCase());
  let n=0;
- lines(r.ingr).forEach((x,i)=>{const k=x.toLowerCase();if(have.indexOf(k)<0&&put('items',uid()+i,{list:lid,text:x.slice(0,120),done:false,at:Date.now()+i})){have.push(k);n++}});
+ realLines(r.ingr).forEach((x,i)=>{const k=x.toLowerCase();if(have.indexOf(k)<0&&put('items',uid()+i,{list:lid,text:x.slice(0,120),done:false,at:Date.now()+i})){have.push(k);n++}});
  const nm=S.lists[lid]?S.lists[lid].name:'Groceries';
  toast(n?'Added '+n+' item'+(n>1?'s':'')+' to '+nm:'Everything is already on '+nm);
 }
@@ -998,19 +1083,22 @@ function openRecipe(id){
  const r=id?S.recipes[id]:null;if(id&&!r)return;
  const v=r||{title:'',cat:ui.rcat||'d',ingr:'',steps:''};
  openSheet('recipe',{id:id||''},`<form id="frm"><h2>${r?'Edit recipe':'New recipe'}</h2>
+${r?'':`<div class="pastebox"><label class="f">Paste a recipe<textarea id="rc-paste" rows="4" placeholder="Copy a recipe in ChatGPT, then press and hold here and tap Paste"></textarea></label><p class="hint" id="rc-msg" role="status">${PASTE_HINT}</p></div>`}
 <label class="f">Name<input id="rc-title" maxlength="80" autocomplete="off" placeholder="Grandma's lasagna" value="${esc(v.title)}"></label>
 <label class="f">Meal<select id="rc-cat"><option value="">Any meal</option>${SLOTS.map(s=>`<option value="${s[0]}"${v.cat===s[0]?' selected':''}>${s[1]}</option>`).join('')}</select></label>
 <label class="f">Ingredients, one per line<textarea id="rc-ingr" rows="5" maxlength="3000" placeholder="2 cups flour&#10;1 egg">${esc(v.ingr||'')}</textarea></label>
-<label class="f">Steps, one per line<textarea id="rc-steps" rows="5" maxlength="6000" placeholder="Heat the oven to 350°F">${esc(v.steps||'')}</textarea></label>
+<label class="f">Steps, one per line<textarea id="rc-steps" rows="5" maxlength="8000" placeholder="Heat the oven to 350°F">${esc(v.steps||'')}</textarea></label>
+<label class="f">Notes<textarea id="rc-notes" rows="3" maxlength="2000" placeholder="Times, servings, tips">${esc(v.notes||'')}</textarea></label>
 ${acts(r?'<button type="button" class="btn warn sp" data-del="recipes">Delete</button>':'')}</form>`);
 }
 function viewRecipe(id){
  const r=S.recipes[id];if(!r)return;
- const ing=lines(r.ingr),st=lines(r.steps),k=SLOTS.some(s=>s[0]===r.cat)?r.cat:'d';
+ const ing=lines(r.ingr),st=lines(r.steps),nt=lines(r.notes),k=SLOTS.some(s=>s[0]===r.cat)?r.cat:'d';
  openSheet('rview',{id},`<form id="frm"><h2>${esc(r.title)}</h2>${slotName(r.cat)?`<p class="hint">${slotName(r.cat)}</p>`:''}
-${ing.length?'<h3>Ingredients</h3><ul class="rlist">'+ing.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}
-${st.length?'<h3>Steps</h3><ol class="rlist">'+st.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':''}
-${ing.length?'<div class="acts" style="justify-content:flex-start"><button type="button" class="btn" id="rvGroc">Add ingredients to grocery list</button></div>':''}
+${ing.length?'<h3>Ingredients</h3>'+listHTML(ing,'ul'):''}
+${st.length?'<h3>Steps</h3>'+listHTML(st,'ol'):''}
+${nt.length?'<h3>Notes</h3>'+nt.map(x=>'<p class="rnote">'+esc(x)+'</p>').join(''):''}
+${realLines(r.ingr).length?'<div class="acts" style="justify-content:flex-start"><button type="button" class="btn" id="rvGroc">Add ingredients to grocery list</button></div>':''}
 <h3>Put it on the meal plan</h3><div class="grid2"><label class="f">Day<input type="date" id="rv-date" value="${today()}"></label><label class="f">Meal<select id="rv-slot">${SLOTS.map(s=>`<option value="${s[0]}"${k===s[0]?' selected':''}>${s[1]}</option>`).join('')}</select></label></div>
 <div class="acts"><button type="button" class="btn sp" data-redit="${esc(id)}">Edit recipe</button><button type="button" class="btn" data-close>Close</button><button class="btn pri">Add to meal plan</button></div></form>`);
 }
@@ -1324,7 +1412,7 @@ function save(){
  }else if(k==='recipe'){
   const t=$('#rc-title').value.trim();if(!t){toast('Give the recipe a name');$('#rc-title').focus();return}
   const old=a.id?S.recipes[a.id]:null,c=$('#rc-cat').value;
-  if(put('recipes',a.id||uid(),{title:t,cat:SLOTS.some(s=>s[0]===c)?c:'',ingr:$('#rc-ingr').value.trim(),steps:$('#rc-steps').value.trim(),at:old&&old.at||Date.now()}))closeSheet();
+  if(put('recipes',a.id||uid(),{title:t,cat:SLOTS.some(s=>s[0]===c)?c:'',ingr:$('#rc-ingr').value.trim().slice(0,3000),steps:$('#rc-steps').value.trim().slice(0,8000),notes:$('#rc-notes').value.trim().slice(0,2000),at:old&&old.at||Date.now()}))closeSheet();
  }else if(k==='rview'){
   const r=S.recipes[a.id];if(!r){closeSheet();return}
   const dt=$('#rv-date').value,sl=$('#rv-slot').value;
@@ -1345,6 +1433,7 @@ document.addEventListener('submit',e=>{
  else if(id==='gAdd'){const x=$('#gId'),v=x.value.trim();if(v){readGList();if(!gPick.some(c=>c.id===v))gPick.push({id:v,name:v,who:'',on:true});x.value='';drawGList()}}
  else if(id==='addMem'){const x=$('#newMem'),n=x.value.trim();if(n&&put('family',uid(),{name:n,color:PAL[fam().length%PAL.length],at:Date.now()})){x.value='';drawMems()}}
 });
+document.addEventListener('input',e=>{if(e.target.id==='rc-paste')fillRecipe(e.target.value)});
 document.addEventListener('change',e=>{
  const x=e.target;
  if(x.id==='e-all')$('#e-times').hidden=x.checked;
