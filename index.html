@@ -240,6 +240,11 @@ textarea{resize:vertical}
 .tdone{position:fixed;inset:0;z-index:50;background:rgba(255,90,60,.97);display:grid;place-items:center;color:#fff;text-align:center;padding:20px}
 .tdone b{display:block;font-size:clamp(52px,10vw,110px);line-height:1;margin-bottom:28px}
 .tdone .btn{background:#fff;color:#1b1f2a;min-height:68px;padding:0 48px;font-size:26px}
+.tdone span{display:block;font-size:clamp(20px,3vw,28px);font-weight:600;margin:-8px 0 32px}
+.tcustom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end;background:var(--panel);border-radius:16px;padding:12px}
+.tcustom>span{grid-column:1/-1}
+.tcustom input{text-align:center;font-size:22px;font-weight:600}
+.tcustom .btn{min-height:44px}
 .tbig{font-size:68px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;line-height:1.1}
 /* whiteboard */
 .pens{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -288,6 +293,8 @@ textarea{resize:vertical}
  .pgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
  .rgrid{grid-template-columns:minmax(0,1fr)}
  #tpill{min-height:52px;font-size:20px}
+ .tcustom{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .tcustom .btn{grid-column:1/-1}
  .pen{width:32px;height:32px}
  .sz{width:36px;height:36px}
 }
@@ -395,7 +402,7 @@ textarea{resize:vertical}
 <div id="ov" class="ov" hidden><div id="sheet" class="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" hidden></div>
 <button id="tpill" hidden aria-label="Timer"></button>
-<div id="tdone" class="tdone" role="alertdialog" aria-label="Timer finished" hidden><div><b>Time's up!</b><button class="btn" id="tOk">OK</button></div></div>
+<div id="tdone" class="tdone" role="alertdialog" aria-label="Timer finished" hidden><div><b>Time's up!</b><span id="tdWhat"></span><button class="btn" id="tOk">OK</button></div></div>
 <div id="show" class="show" hidden><img id="shA" alt=""><img id="shB" alt=""><div class="sclock"><b id="sTime"></b><span id="sDate"></span></div></div>
 <div id="night" class="night" hidden><div class="nclock" id="nclock"><b id="nTime"></b><span id="nDate"></span><small>Tap to wake</small></div></div>
 
@@ -1231,20 +1238,71 @@ function sweepBoard(){
 
 /* ---------- timer (runs on this screen only) ---------- */
 const TIMER_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/></svg>';
-let tm=null,tRinging=false,tT=0,beepT=0,actx=null;
-try{const j=JSON.parse(localStorage.getItem('fwc-timer')||'null');if(j&&typeof j==='object'&&isFinite(j.end)&&isFinite(j.left))tm={end:+j.end,left:+j.left,run:!!j.run}}catch(e){}
+let tm=null,tRinging=false,sounding=false,tT=0,actx=null,alarmEl=null,alarmUrl='',alarmPcm=null,ringSrc=null,ringStop=0;
+try{const j=JSON.parse(localStorage.getItem('fwc-timer')||'null');if(j&&typeof j==='object'&&isFinite(j.end)&&isFinite(j.left))tm={end:+j.end,left:+j.left,run:!!j.run,total:isFinite(j.total)?+j.total:+j.left}}catch(e){}
 const tLeft=()=>!tm?0:Math.max(0,tm.run?tm.end-Date.now():tm.left);
 const tFmt=ms=>{const s=Math.ceil(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+pad(m):m)+':'+pad(x)};
+const tWords=ms=>{const s=Math.round(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,w=(n,u)=>n?n+' '+u+(n>1?'s':''):'';return [w(h,'hour'),w(m,'minute'),w(x,'second')].filter(Boolean).join(' ')};
 function tSave(){try{if(tm)localStorage.setItem('fwc-timer',JSON.stringify(tm));else localStorage.removeItem('fwc-timer')}catch(e){}}
-function unlockAudio(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!actx)actx=new A();if(actx.state==='suspended')actx.resume()}catch(e){}}
-function beep(){if(!actx)return;try{const t=actx.currentTime;[0,.28,.56].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.5,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.22);o.connect(g);g.connect(actx.destination);o.start(t+d);o.stop(t+d+.25)})}catch(e){}}
-function tStart(ms){unlockAudio();tm={end:Date.now()+ms,left:ms,run:true};tSave();tTick()}
+/* alarm sound: beep-beep-BEEP, made here so it needs no download. It plays through an audio
+   player (which iPads play even in silent mode), with the Web Audio engine as a backup. */
+const AR=22050;
+function pcm(){
+ if(alarmPcm)return alarmPcm;
+ const len=Math.round(AR*1.4),o=new Float32Array(len),notes=[[0,.16,880],[.24,.16,880],[.48,.32,1175]];
+ for(let i=0;i<len;i++){const t=i/AR;let x=0;notes.forEach(n=>{const d=t-n[0];if(d>=0&&d<n[1]){const e=Math.min(1,d/.005,(n[1]-d)/.03);x+=e*(.62*Math.sin(2*Math.PI*n[2]*d)+.25*Math.sin(4*Math.PI*n[2]*d)+.1*Math.sin(6*Math.PI*n[2]*d))}});o[i]=Math.max(-1,Math.min(1,x*.95))}
+ return alarmPcm=o;
+}
+function wavUrl(){
+ if(alarmUrl)return alarmUrl;
+ const d=pcm(),b=new ArrayBuffer(44+d.length*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+d.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,AR,true);v.setUint32(28,AR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,d.length*2,true);
+ for(let i=0;i<d.length;i++)v.setInt16(44+i*2,Math.round(d[i]*32767),true);
+ return alarmUrl=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+}
+function player(){if(!alarmEl){alarmEl=new Audio();alarmEl.src=wavUrl();alarmEl.loop=true;alarmEl.preload='auto'}return alarmEl}
+function unlockWeb(){
+ try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!actx)actx=new A();if(actx.state!=='running')actx.resume();
+  const s=actx.createBufferSource();s.buffer=actx.createBuffer(1,1,AR);s.connect(actx.destination);s.start(0)}catch(e){}
+}
+/* called on taps: sounds may only start after a tap, so each tap "warms up" both players */
+function unlockAudio(){
+ unlockWeb();if(tRinging)return;
+ try{const a=player();if(a.paused){a.muted=true;const p=a.play(),done=()=>{if(!tRinging&&!sounding){a.pause();a.currentTime=0;a.muted=false}};if(p&&p.then)p.then(done,()=>{a.muted=false});else done()}}catch(e){}
+}
+function webSound(loop){
+ try{if(!actx)return;if(actx.state!=='running')actx.resume();const d=pcm(),buf=actx.createBuffer(1,d.length,AR);buf.getChannelData(0).set(d);
+  const s=actx.createBufferSource();s.buffer=buf;s.loop=!!loop;s.connect(actx.destination);s.start(0);if(loop)ringSrc=s}catch(e){}
+}
+function playSound(loop){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ sounding=true;let p=null;
+ try{const a=player();a.loop=!!loop;a.muted=false;a.volume=1;a.currentTime=0;p=a.play()}catch(e){}
+ if(p&&p.then)p.then(()=>{if(!loop)setTimeout(()=>{if(!tRinging)stopSound()},1450)},()=>{if(loop?tRinging:true)webSound(loop)});
+ else webSound(loop);
+}
+function stopSound(){
+ clearTimeout(ringStop);sounding=false;
+ try{if(alarmEl){alarmEl.pause();alarmEl.currentTime=0;alarmEl.loop=true}}catch(e){}
+ try{if(ringSrc){ringSrc.stop();ringSrc=null}}catch(e){}
+ try{if(navigator.audioSession)navigator.audioSession.type='auto'}catch(e){}
+}
+function testSound(){unlockWeb();playSound(false);toast("Playing the alarm. If you can't hear it, turn up the volume.")}
+function tStart(ms){unlockAudio();ms=Math.max(1000,Math.min(864e5,Math.round(ms)));tm={end:Date.now()+ms,left:ms,run:true,total:ms};tSave();tTick()}
+function tCustom(){
+ const n=id=>Math.max(0,Math.floor(+($(id)&&$(id).value)||0)),ms=(n('#t-h')*3600+n('#t-m')*60+n('#t-s'))*1000;
+ if(!ms){toast('Type how long, like 25 minutes');const m=$('#t-m');if(m)m.focus();return}
+ if(ms>864e5){toast('The timer can run for up to 24 hours');return}
+ if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+ ['#t-h','#t-m','#t-s'].forEach(id=>{const x=$(id);if(x)x.value=''});
+ tStart(ms);
+}
 function tPause(){if(!tm)return;if(tm.run){tm.left=tLeft();tm.run=false}else{unlockAudio();tm.end=Date.now()+tm.left;tm.run=true}tSave();tTick()}
-function tAdd(ms){if(!tm)return tStart(ms);if(tm.run)tm.end+=ms;else tm.left+=ms;tSave();tTick()}
+function tAdd(ms){if(!tm)return tStart(ms);if(tm.run)tm.end+=ms;else tm.left+=ms;tm.total=(tm.total||0)+ms;tSave();tTick()}
 function tStop(){tm=null;tSave();tTick()}
 function tTick(){
  clearTimeout(tT);
- if(tm&&tm.run&&tLeft()<=0){const late=Date.now()-tm.end>3e5;tm=null;tSave();if(!late)tRing()}
+ if(tm&&tm.run&&tLeft()<=0){const late=Date.now()-tm.end>3e5,tot=tm.total;tm=null;tSave();if(!late)tRing(tot)}
  const p=$('#tpill');p.hidden=!tm||!!(dlg&&dlg.kind==='timer');
  if(tm)p.innerHTML=TIMER_SVG+'<span>'+tFmt(tLeft())+'</span>'+(tm.run?'':'<small>Paused</small>');
  const big=$('#tBig');if(big)big.textContent=tm?tFmt(tLeft()):'0:00';
@@ -1253,13 +1311,24 @@ function tTick(){
  const pl=$('#tPlus');if(pl)pl.hidden=!tm;
  if(tm&&tm.run)tT=setTimeout(tTick,250);
 }
-function tRing(){tRinging=true;showNight(false);stopShow();$('#tdone').hidden=false;let n=0;beep();clearInterval(beepT);beepT=setInterval(()=>{if(++n>=40){clearInterval(beepT);return}beep()},1600);try{if(navigator.vibrate)navigator.vibrate([400,200,400])}catch(e){}}
-function tAck(){tRinging=false;clearInterval(beepT);$('#tdone').hidden=true;idle=Date.now();tTick()}
+function tRing(total){
+ tRinging=true;showNight(false);stopShow();
+ $('#tdWhat').textContent=total?'Timer for '+tWords(total)+' is done':'';
+ $('#tdone').hidden=false;
+ playSound(true);clearTimeout(ringStop);ringStop=setTimeout(stopSound,12e4);
+ try{if(navigator.vibrate)navigator.vibrate([400,200,400,200,400])}catch(e){}
+}
+function tAck(){tRinging=false;stopSound();$('#tdone').hidden=true;idle=Date.now();tTick()}
 function openTimer(){
  openSheet('timer',{},`<h2>Timer</h2><div class="tbig" id="tBig">0:00</div>
 <p class="hint" style="text-align:center">Tap a time to start. It keeps counting if you close this.</p>
 <div class="picks" style="justify-content:center">${[1,2,3,5,10,15,20,30,45,60].map(n=>`<button type="button" class="btn" data-tset="${n}">${n===60?'1 hour':n+' min'}</button>`).join('')}</div>
-<div class="acts"><button type="button" class="btn" id="tPlus">+1 min</button><button type="button" class="btn" id="tPause">Pause</button><button type="button" class="btn warn" id="tStop">Stop</button><button type="button" class="btn pri" data-close>Done</button></div>`);
+<form id="tForm" class="tcustom" novalidate><span class="f">Or type your own time</span>
+<label class="f">Hours<input type="number" id="t-h" min="0" max="24" step="1" inputmode="numeric" placeholder="0"></label>
+<label class="f">Minutes<input type="number" id="t-m" min="0" max="999" step="1" inputmode="numeric" placeholder="0"></label>
+<label class="f">Seconds<input type="number" id="t-s" min="0" max="999" step="1" inputmode="numeric" placeholder="0"></label>
+<button class="btn pri">Start</button></form>
+<div class="acts"><button type="button" class="btn sp" id="tTest">Test sound</button><button type="button" class="btn" id="tPlus">+1 min</button><button type="button" class="btn" id="tPause">Pause</button><button type="button" class="btn warn" id="tStop">Stop</button><button type="button" class="btn" data-close>Done</button></div>`);
  tTick();
 }
 
@@ -1431,6 +1500,7 @@ document.addEventListener('submit',e=>{
  if(id==='frm')save();
  else if(id==='addItem'){const x=$('#itemText'),t=x.value.trim();if(t&&ui.list&&put('items',uid(),{list:ui.list,text:t,done:false,at:Date.now()}))x.value=''}
  else if(id==='gAdd'){const x=$('#gId'),v=x.value.trim();if(v){readGList();if(!gPick.some(c=>c.id===v))gPick.push({id:v,name:v,who:'',on:true});x.value='';drawGList()}}
+ else if(id==='tForm')tCustom();
  else if(id==='addMem'){const x=$('#newMem'),n=x.value.trim();if(n&&put('family',uid(),{name:n,color:PAL[fam().length%PAL.length],at:Date.now()})){x.value='';drawMems()}}
 });
 document.addEventListener('input',e=>{if(e.target.id==='rc-paste')fillRecipe(e.target.value)});
@@ -1476,6 +1546,7 @@ document.addEventListener('click',e=>{
   case 'setBtn':return openSettings();
   case 'tOk':return tAck();
   case 'tPlus':return tAdd(6e4);
+  case 'tTest':return testSound();
   case 'tPause':return tPause();
   case 'tStop':return tStop();
   case 'nTest':closeSheet();return showNight(true,true);
@@ -1531,6 +1602,7 @@ addEventListener('resize',draw);
 /* clock, midnight roll-over, and drift back to today when nobody has touched it for 5 minutes */
 let lastDay=today(),idle=Date.now();
 ['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{idle=Date.now()},true));
+addEventListener('click',()=>{if(tm&&!tRinging)unlockAudio()},true);
 function clock(){
  const n=new Date(),t=ds(n);
  $('#time').textContent=n.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});

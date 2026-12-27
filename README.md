@@ -13,7 +13,7 @@ A touch-friendly family calendar for an iPad. Everything is in one file, `index.
 - **Lists**: groceries, to-dos, packing and anything else.
 - **Photos**: tap **Add photos** to put family photos on the calendar. They play as a slideshow when nobody has touched the screen for a while (10 minutes unless you change it in Settings). Tap the slideshow to stop it.
 - **Board**: a whiteboard to draw on with a finger. Pick a colour and pen size, or the eraser. Drawings show on every device. **Clear** needs two taps.
-- **Timer**: tap the stopwatch button at the top and pick a time. A big countdown shows at the bottom of the screen, and the screen turns orange and beeps when time is up.
+- **Timer**: tap the stopwatch button at the top and pick a time, or type your own hours, minutes and seconds and tap **Start**. A big countdown shows at the bottom of the screen. When time is up, the screen turns orange and an alarm plays until you tap **OK** (it stops by itself after 2 minutes). Tap **Test sound** to check the volume. The calendar has to be open on the screen for the alarm to ring.
 - **Settings** (the gear button): night mode and the photo slideshow. These settings only change the device you set them on, so phones aren't affected.
 - **Night mode**: turn it on in Settings and pick the hours (for example 10 PM until 6:30 AM). During those hours, the screen dims to a quiet clock one minute after the last touch. Tap to wake it. **Preview night screen** shows what it looks like.
 - Tap a person's circle at the top to see only their things.
