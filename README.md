@@ -2,10 +2,19 @@
 
 A touch-friendly family calendar for an iPad. Everything is in one file, `index.html`.
 
-- **Calendar**: day, week and month views. Each person has their own colour. Events can repeat every day, week, month or year.
-- **Chores**: a column for each person. Tap the circle to tick a chore off. Stars count the chores done this week.
-- **Meals**: breakfast, lunch and dinner for each day of the week.
+- **Calendar**: day, week, month and **Hours** views. Each person has their own colour. Events can repeat every day, week, month or year.
+- **Hours**: the week laid out hour by hour, with a red line at the current time. On a phone it shows 3 days. Tap an empty time to add an event at that hour.
+- **Birthdays**: add a birthday next to each name under **Family**. Birthdays show on the calendar every year, and a countdown appears above the calendar in the 60 days before.
+- **Chores**: a column for each person. Tap the circle to tick a chore off. Give a chore a **Time of day** (Morning, Afternoon or Evening) to group it into a routine.
+- **Stars and rewards**: each chore earns stars (1 unless you pick another number) for the person it's for. Unticking takes them back. Tap **Rewards** on the Chores page to add rewards like "Movie night, 20 stars". When someone has enough stars, a **Redeem** button appears. Tap someone's star count to give bonus stars or fix a mistake.
+- **Meals**: breakfast, lunch, dinner and a snack for each day of the week.
+- **Recipes**: tap **Recipes** on the Meals page to save recipes with ingredients and steps. Open a recipe to add its ingredients to the Groceries list or put it on the meal plan.
 - **Lists**: groceries, to-dos, packing and anything else.
+- **Photos**: tap **Add photos** to put family photos on the calendar. They play as a slideshow when nobody has touched the screen for a while (10 minutes unless you change it in Settings). Tap the slideshow to stop it.
+- **Board**: a whiteboard to draw on with a finger. Pick a colour and pen size, or the eraser. Drawings show on every device. **Clear** needs two taps.
+- **Timer**: tap the stopwatch button at the top and pick a time. A big countdown shows at the bottom of the screen, and the screen turns orange and beeps when time is up.
+- **Settings** (the gear button): night mode and the photo slideshow. These settings only change the device you set them on, so phones aren't affected.
+- **Night mode**: turn it on in Settings and pick the hours (for example 10 PM until 6:30 AM). During those hours, the screen dims to a quiet clock one minute after the last touch. Tap to wake it. **Preview night screen** shows what it looks like.
 - Tap a person's circle at the top to see only their things.
 - **Whole family colour**: events for everyone get their own colour. Pick it under **Family** → **Whole family colour**.
 - **Deleting**: tap an event, then tap **Delete** twice. The button turns red after the first tap.
@@ -20,6 +29,8 @@ A touch-friendly family calendar for an iPad. Everything is in one file, `index.
 4. Tap the orange **+** button to add events, chores or lists.
 
 Anything you add here is saved to your Claude account. It shows up on any device where you open the same link.
+
+Only people who can edit the calendar can add or delete photos. Everyone else sees them.
 
 ## Show your Google Calendar (and anything Muse adds)
 
@@ -49,7 +60,7 @@ The page checks Google every 5 minutes. To pull in changes right away, tap the *
 3. Pick the branch that has `index.html` and the `/ (root)` folder, then tap **Save**.
 4. After a minute or two, the page shows a web address like `https://<your-username>.github.io/Skylight/`. Open it in Safari on the iPad.
 
-In this version, everything is saved in that iPad's Safari, not online.
+In this version, everything is saved in that iPad's Safari, not online. Photos and Google Calendar don't work in this version.
 
 ## Make the iPad behave like a wall display
 
